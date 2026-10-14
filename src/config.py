@@ -20,7 +20,7 @@ def jst_now() -> datetime:
 # アプリ情報
 # =============================================
 APP_NAME = "マラソントレーニング・プランナー"
-APP_VERSION = "1.13.3"
+APP_VERSION = "1.13.4"
 
 # シューマッチング診断ツール（akirun.net内蔵アプリ・アフィリエイトではない）への送客先。
 # VDOTをクエリパラメータで渡し、練習ペース帯に合うシューズを診断する。
@@ -62,13 +62,15 @@ SHOE_CTA_VARIANTS = {
 }
 
 # =============================================
-# Gemini API Configuration (Gemini 3.7)
+# Gemini API Configuration (Gemini 3.8)
 # =============================================
+# gemini-3.7-flashは2026-10-08に廃止され、旧IDへのリクエストは3.8-flashへ自動転送される
+# （v1.13.3の本番も10/8以降は実質3.8で生成していた。2026-10-15にmodel_versionで確認）
 GEMINI_AVAILABLE_MODELS = {
-    "gemini-3.7-flash": "Gemini 3.7 Flash（高性能）",
+    "gemini-3.8-flash": "Gemini 3.8 Flash（高性能）",
     "gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite（軽量・高速）",
 }
-GEMINI_DEFAULT_MODEL = "gemini-3.7-flash"
+GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
 
 # 計画生成リクエストのタイムアウト（秒）。SDKデフォルトは無期限のためハング対策として明示
 PLAN_TIMEOUT_SEC = 600
@@ -77,7 +79,9 @@ PLAN_TIMEOUT_SEC = 600
 # gemini-3.6-flashは2026-08-14までメイン生成モデルとして本番稼働していたGA版であり、
 # JSONモード＋thinking_level互換は実運用で実証済み（preview版のような廃止リスクがない）。
 # 3.5-flashから引き下げたのは、3.5-flashの出力単価$9.00がラインナップ中で最も高くなったため
-# （3.6/3.7は$3.75で同額・2026-08-14）
+# （3.6/3.7は$3.75で同額・2026-08-14）。
+# メインを3.8へ上げた後も3.6を維持（3.8と同額・2026-10-15の実測で最も思考トークンが少なく切断リスクが低い）。
+# 重要: メイン（GEMINI_DEFAULT_MODEL）と同一モデルにしてはならない（503を返したモデルへ退避することになる）
 GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
 FALLBACK_MAX_ATTEMPTS = 2
 
@@ -86,26 +90,31 @@ FALLBACK_MAX_ATTEMPTS = 2
 # 注: thinkingトークンも max_output_tokens を消費するため、計画本文の必要量に思考分の余裕を上乗せした床値にする
 #     （16384だと12週計画の本文約16,400トークンでギリギリ→24576へ引き上げ後も、thinkingが長い生成回で
 #     途中切断＝変換エラーが実際に発生したため32768へ再引き上げ・2026-07-12。上限キャップであり課金は実生成分のみ）
-GEMINI_MAX_OUTPUT_TOKENS = 32768  # 最低保証値
+#     3.8化に合わせモデル上限の65536へ引き上げ（2026-10-15）。3.8はthinking_level=highだと思考が最大17,810トークンに
+#     達し32768の92%を使った回があったため、思考量が揺れても切れない余裕を確保する
+GEMINI_MAX_OUTPUT_TOKENS = 65536  # 最低保証値
 
 # Response Format
 GEMINI_RESPONSE_MIME_TYPE = "application/json"
 
 # Thinking Config (Gemini 3.x Spec)
 # thinking_level: VDOT計算や週間走行距離の整合性チェックなど、深い推論を行わせるための思考レベル
-# 値は low / medium(デフォルト) / high。深い推論を要するため high を指定
-# （gemini-3.7-flash は minimal 非対応。当アプリは high 固定のため影響なし・2026-08-14確認）
+# 値は low / medium(デフォルト) / high。
+# 3.8化に合わせ high → medium（2026-10-15）。3.8・16/24週×各3本の比較で、日付・ペースのCSV一致・
+# 練習日数/ポイント回数・週合計・テーパー・説明文との整合のすべてで high と差がなく、
+# 思考トークンは約1/10（7,188〜13,895 → 835〜1,154）、生成時間は約半分（114〜173秒 → 61〜89秒）だった
+# （gemini-3.8-flash は minimal 非対応。medium は対応・2026-10-15確認）
 GEMINI_THINKING_MODE = True
-GEMINI_THINKING_LEVEL = "high"
+GEMINI_THINKING_LEVEL = "medium"
 
-# Gemini 3.7 Flashの最大出力トークン数
+# Gemini 3.8 Flashの最大出力トークン数
 GEMINI_MAX_OUTPUT_TOKENS_LIMIT = 65536
 
 def get_max_output_tokens(training_weeks: int) -> int:
     """トレーニング週数に応じた最大出力トークン数を返す
     
     1週あたり約1200トークン（7日×各行約170トークン）+ ヘッダー等のオーバーヘッド
-    最低GEMINI_MAX_OUTPUT_TOKENS（24576）、最大65536を保証。
+    最低GEMINI_MAX_OUTPUT_TOKENS（65536）、最大65536を保証（2026-10-15以降は常に65536）。
     
     Args:
         training_weeks: トレーニング週数
