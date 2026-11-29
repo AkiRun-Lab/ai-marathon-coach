@@ -238,11 +238,17 @@ def create_training_prompt(
 | 1（基礎構築期） | 第1〜{weeks_per_phase}週 | {phase_vdots[0]} | Eペース中心、有酸素能力構築 |
 | 2（強化期） | 第{weeks_per_phase+1}〜{weeks_per_phase*2}週 | {phase_vdots[1]} | T/I導入、持久力強化 |
 | 3（実践期） | 第{weeks_per_phase*2+1}〜{weeks_per_phase*3}週 | {phase_vdots[2]} | Mペース増加、レースシミュレーション |
-| 4（調整期） | 第{weeks_per_phase*3+1}〜{training_weeks}週 | {phase_vdots[3]} | テーパリング、疲労抜き |
+| 4（調整期） | 第{weeks_per_phase*3+1}〜{training_weeks}週 | {phase_vdots[3]} | レース特異的な仕上げ（テーパリングは最後の2週間のみ） |
 
 {phase_info_text}
 
 {practice_races_note}
+
+## ⚠️ テーパリング（疲労抜き）は最後の2週間のみ
+- 走行距離を落とすテーパリングは、本番レース前の**最後の2週間（第{training_weeks-1}週・第{training_weeks}週）だけ**にしてください。
+- 第{training_weeks-2}週までは、回復週を除き走行距離を大きく落とさず、ポイント練習も通常どおり継続してください（調整期の前半はMペース走などレース特異的な練習で仕上げる期間です）。
+- レース2週前（第{training_weeks-1}週）：週間走行距離をピーク週の約65〜75%にします。T・Mペースの刺激は量を減らして維持します。
+- レース週（第{training_weeks}週）：本番レースを除く走行距離をピーク週の約30%前後にします。短いMペース刺激のみとし、疲労を抜き切ります。
 
 # 出力構成
 全{training_weeks}週間のトレーニング計画を、**必ず以下のJSON形式（JSONスキーマに従う）**で出力してください。Markdownのコードブロックは不要です。生JSONのみを出力してください。
@@ -332,6 +338,10 @@ def _repair_json(json_str: str) -> str:
         repaired
     )
     
+    # パターン3: 閉じ括弧直前の末尾カンマ（例: {...},\n] → {...}\n]）
+    # 2026-11-29の検証で54本中1本発生。修復は json.loads 失敗時のみ呼ばれる
+    repaired = re.sub(r',\s*([\]}])', r'\1', repaired)
+
     return repaired
 
 
