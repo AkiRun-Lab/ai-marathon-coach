@@ -456,7 +456,6 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
         actual_days = (race_dt - start_date).days
         training_weeks = (actual_days + 6) // 7
     else:
-        training_weeks = actual_weeks
         # 開始日は今日の次の月曜日（または今日が月曜なら今日）
         if today.weekday() == 0:
             start_date = today.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -464,6 +463,10 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
             days_until_monday = 7 - today.weekday()
             start_date = today + timedelta(days=days_until_monday)
             start_date = start_date.replace(hour=0, minute=0, second=0, microsecond=0)
+        # 週数は開始日（月曜）からレース日までの実期間で数える（端数は切り上げ）。
+        # 今日からの日数//7 だと日曜・月曜の生成で実期間より1週少なくなり、
+        # AIが開始日を1週後ろへずらしていた（v1.13.5で修正）
+        training_weeks = ((race_dt - start_date).days + 6) // 7
     
     # 現在のVDOTとトレーニング期間に応じた許容VDOT差を取得
     max_vdot_diff = get_max_vdot_diff(vdot_result["vdot"], training_weeks)
