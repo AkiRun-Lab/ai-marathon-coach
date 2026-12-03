@@ -229,3 +229,50 @@ def test_intermediate_goal(app):
     assert not app.exception
     assert "今回の中間目標タイム" in md(app)
     assert "中間目標タイム: " + app.session_state.user_data["adjusted_marathon_time"] in app.session_state.training_plan
+
+
+def test_url_params_out_of_range_use_defaults(app):
+    for k, v in {"best_h": "9", "best_m": "75", "target_h": "1", "target_s": "x"}.items():
+        app.query_params[k] = v
+    app.run()
+    assert not app.exception
+    assert [app.number_input(key=k).value for k in ("current_h", "current_m", "target_h", "target_s")] == [4, 0, 3, 0]
+
+
+def test_point_sessions_follow_training_days(app):
+    app.run()
+    app.radio(key="amc_pill_point").set_value(4).run()
+    assert app.radio(key="amc_pill_point").value == 4
+    app.radio(key="amc_pill_days").set_value(3).run()
+    # 選べる範囲に収め、画面で知らせる（以前は送信時に黙って2へ戻っていた）
+    assert app.radio(key="amc_pill_point").value == 3
+    assert any("週3回になります" in c.value for c in app.caption)
+    app.radio(key="amc_pill_days").set_value(6).run()
+    assert app.radio(key="amc_pill_point").value == 4  # 日数を戻せば選んだ回数も戻る
+
+
+def test_submitted_values_match_screen(app):
+    app.run()
+    app.radio(key="amc_pill_point").set_value(4).run()
+    app.radio(key="amc_pill_days").set_value(3).run()
+    submit(app)
+    ud = app.session_state.user_data
+    assert (ud["original_training_days"], ud["original_point_training_days"]) == (3, 3)
+    assert (ud["age"], ud["gender"], ud["original_weekly_distance"]) == (40, "男性", 60)
+
+
+def test_live_preview(app):
+    app.run()
+    text = md(app)
+    assert "現在のVDOT" in text and "週間の計画" in text
+    assert FakeClient.calls == []
+    by_label(app.date_input, "本番レース日").set_value(jst_now().date() + timedelta(weeks=8)).run()
+    assert "過去の日付から始まる計画" in md(app)
+    app.number_input(key="weekly_distance").set_value(10).run()
+    assert "自動調整します" in md(app)
+    assert not app.exception and FakeClient.calls == []
+
+
+def test_footer_links(app):
+    app.run()
+    assert "https://akirun.net/ai-marathon-coach-guide/" in md(app) and 'href="https://akirun.net/"' in md(app)

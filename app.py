@@ -32,6 +32,7 @@ from src.ai.gemini_client import create_md_download
 from src.plan_stats import summarize_plan_stats
 from src.ui import load_css
 from src.ui import plan_view as pv
+from src.ui import input_view as iv
 from src import result_view as rv
 from src.ui.components import (
     render_header,
@@ -203,7 +204,8 @@ def render_input_form(df_vdot, df_pace):
     # with st.expander("Debug: URL Parameters"):
     #     st.write(query_params)
 
-    def get_param(key, default):
+    def get_param(key, default, low=0, high=59):
+        """範囲外の値は入力欄がエラーになるため既定値に戻す"""
         try:
             val = query_params.get(key)
             if val is None:
@@ -211,43 +213,19 @@ def render_input_form(df_vdot, df_pace):
             # リスト（古いバージョンや複数指定）の場合の対応
             if isinstance(val, list):
                 val = val[0]
-            return int(val)
+            num = int(val)
+            return num if low <= num <= high else default
         except (ValueError, TypeError):
             return default
 
     # デフォルト設定（パラメータがない場合はこの値）
-    default_best_h = get_param("best_h", 4)
+    default_best_h = get_param("best_h", 4, 2, 6)
     default_best_m = get_param("best_m", 0)
     default_best_s = get_param("best_s", 0)
     
-    default_target_h = get_param("target_h", 3)
+    default_target_h = get_param("target_h", 3, 2, 6)
     default_target_m = get_param("target_m", 30)
     default_target_s = get_param("target_s", 0)
-    
-    # 3ステップフロー（ファーストビュー改善）
-    st.markdown("""
-<div style="display: flex; justify-content: center; gap: clamp(0.3rem, 1vw, 0.8rem); flex-wrap: nowrap; margin: 1rem 0 1.5rem 0;">
-    <div style="background: linear-gradient(135deg, #1E88E5 0%, #1565C0 100%); padding: clamp(0.5rem, 1.5vw, 1rem) clamp(0.6rem, 2vw, 1.5rem); border-radius: 10px; text-align: center; min-width: 70px; flex: 1; max-width: 150px; box-shadow: 0 3px 8px rgba(0,0,0,0.15);">
-        <div style="font-size: clamp(1.2rem, 3vw, 2rem);">📝</div>
-        <div style="font-weight: bold; color: white; font-size: clamp(0.9rem, 2vw, 1.2rem); margin: 0.3rem 0;">STEP 1</div>
-        <div style="font-size: clamp(0.8rem, 1.5vw, 1rem); color: rgba(255,255,255,0.9);">情報を入力</div>
-    </div>
-    <div style="display: flex; align-items: center; color: #1E88E5; font-size: clamp(1.6rem, 3vw, 2.5rem);">→</div>
-    <div style="background: linear-gradient(135deg, #43A047 0%, #2E7D32 100%); padding: clamp(0.5rem, 1.5vw, 1rem) clamp(0.6rem, 2vw, 1.5rem); border-radius: 10px; text-align: center; min-width: 70px; flex: 1; max-width: 150px; box-shadow: 0 3px 8px rgba(0,0,0,0.15);">
-        <div style="font-size: clamp(1.2rem, 3vw, 2rem);">🤖</div>
-        <div style="font-weight: bold; color: white; font-size: clamp(0.9rem, 2vw, 1.2rem); margin: 0.3rem 0;">STEP 2</div>
-        <div style="font-size: clamp(0.8rem, 1.5vw, 1rem); color: rgba(255,255,255,0.9);">AIが分析</div>
-    </div>
-    <div style="display: flex; align-items: center; color: #43A047; font-size: clamp(1.6rem, 3vw, 2.5rem);">→</div>
-    <div style="background: linear-gradient(135deg, #FB8C00 0%, #EF6C00 100%); padding: clamp(0.5rem, 1.5vw, 1rem) clamp(0.6rem, 2vw, 1.5rem); border-radius: 10px; text-align: center; min-width: 70px; flex: 1; max-width: 150px; box-shadow: 0 3px 8px rgba(0,0,0,0.15);">
-        <div style="font-size: clamp(1.2rem, 3vw, 2rem);">📋</div>
-        <div style="font-weight: bold; color: white; font-size: clamp(0.9rem, 2vw, 1.2rem); margin: 0.3rem 0;">STEP 3</div>
-        <div style="font-size: clamp(0.8rem, 1.5vw, 1rem); color: rgba(255,255,255,0.9);">計画を取得！</div>
-    </div>
-</div>
-    """, unsafe_allow_html=True)
-    
-
     
     # ユーザーマニュアル・利用規約
     with st.expander("📖 使い方・用語説明・利用規約", expanded=False):
@@ -256,7 +234,7 @@ def render_input_form(df_vdot, df_pace):
 1. 基礎走力（現在と目標のマラソンタイム）を入力
 2. トレーニング条件（週間距離、練習日数）を入力
 3. 目標レース情報を入力
-4. 「トレーニング計画を生成」ボタンをクリック
+4. 「トレーニング計画を作成」ボタンをクリック
 
 ---
 
@@ -300,115 +278,166 @@ def render_input_form(df_vdot, df_pace):
 6. **ご利用のお願い**: 本サービスはAPI利用料の関係で、1日の生成回数に制限があります。より多くの方にご利用いただくため、**お一人様1日1回の利用**にご協力ください。
         """)
     
-    st.markdown('<h3 class="form-heading">📝 情報を入力してください</h3>', unsafe_allow_html=True)
-    
-    with st.form("user_info_form"):
-        # 基本情報
-        st.markdown('<div class="form-section-title">👤 基本情報</div>', unsafe_allow_html=True)
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.markdown('ニックネーム <span style="background-color: #E53935; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-left: 4px;">必須</span>', unsafe_allow_html=True)
-            name = st.text_input("ニックネーム", placeholder="例: 太郎", label_visibility="collapsed")
-        with col2:
-            age = st.number_input("年齢", min_value=10, max_value=100, value=40)
-        with col3:
-            gender = st.selectbox("性別", ["男性", "女性", "その他"])
-        
-        st.markdown("---")
-        
-        # タイム情報
-        st.markdown('<div class="form-section-title">⏱ タイム情報</div>', unsafe_allow_html=True)
-        
-        st.markdown("**現在のベストタイム（フルマラソン）**")
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            current_h = st.number_input("時間", min_value=2, max_value=6, value=default_best_h, step=1, key="current_h")
-        with col2:
-            current_m = st.number_input("分", min_value=0, max_value=59, value=default_best_m, step=1, key="current_m")
-        with col3:
-            current_s = st.number_input("秒", min_value=0, max_value=59, value=default_best_s, step=1, key="current_s")
-        
-        st.markdown("**目標タイム（フルマラソン）**")
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            target_h = st.number_input("時間", min_value=2, max_value=6, value=default_target_h, step=1, key="target_h")
-        with col2:
-            target_m = st.number_input("分", min_value=0, max_value=59, value=default_target_m, step=1, key="target_m")
-        with col3:
-            target_s = st.number_input("秒", min_value=0, max_value=59, value=default_target_s, step=1, key="target_s")
-        
-        st.markdown("---")
-        
-        # レース情報
-        st.markdown('<div class="form-section-title">🏁 レース情報</div>', unsafe_allow_html=True)
+    # --- STEP 1 走力 ---
+    with st.container(key="amc-step-1"):
+        st.markdown(iv.step_html(1, "走力", "フルマラソンのタイム"), unsafe_allow_html=True)
         col1, col2 = st.columns(2)
         with col1:
-            st.markdown('本番レース名 <span style="background-color: #E53935; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-left: 4px;">必須</span>', unsafe_allow_html=True)
-            race_name = st.text_input("本番レース名", placeholder="例: 東京マラソン", label_visibility="collapsed")
+            current_h, current_m, current_s = _time_inputs(
+                "現在のベストタイム", "current", default_best_h, default_best_m, default_best_s)
+        with col2:
+            target_h, target_m, target_s = _time_inputs(
+                "目標タイム", "target", default_target_h, default_target_m, default_target_s)
+        # レース日（STEP 2）の週数が決まってから描くための場所
+        vdot_slot = st.empty()
+
+    # --- STEP 2 レース ---
+    today = jst_now()
+    with st.container(key="amc-step-2"):
+        st.markdown(iv.step_html(2, "レース"), unsafe_allow_html=True)
+        col1, col2 = st.columns(2)
+        with col1:
+            st.markdown(iv.label_html("本番レース名", "必須"), unsafe_allow_html=True)
+            race_name = st.text_input("本番レース名", placeholder="例: 東京マラソン",
+                                      label_visibility="collapsed", key="race_name")
+            st.markdown(iv.label_html("本番レース日"), unsafe_allow_html=True)
             race_date = st.date_input(
                 "本番レース日",
-                value=jst_now().date() + timedelta(days=90),
-                min_value=jst_now().date(),  # 過去日付は選択不可（週数が負になるのを防ぐ）
+                value=today.date() + timedelta(days=90),
+                min_value=today.date(),  # 過去日付は選択不可（週数が負になるのを防ぐ）
+                label_visibility="collapsed", key="race_date", format="YYYY/MM/DD",
             )
         with col2:
-            st.markdown('練習レース <span style="background-color: #1976D2; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-left: 4px;">任意</span>', unsafe_allow_html=True)
-            practice_races = st.text_area("練習レース", placeholder="例: 1/11 NYハーフ\n1/18 赤羽ハーフ", height=100, label_visibility="collapsed")
-        
-        st.markdown("---")
-        
-        # 練習情報
-        st.markdown('<div class="form-section-title">🏃‍♂️ 練習情報</div>', unsafe_allow_html=True)
-        col1, col2, col3 = st.columns(3)
+            st.markdown(iv.label_html("練習レース", "任意"), unsafe_allow_html=True)
+            practice_races = st.text_area("練習レース", placeholder="例: 1/11 NYハーフ\n1/18 赤羽ハーフ", height=120,
+                                          label_visibility="collapsed", key="practice_races")
+        training_weeks, start_date = calculate_schedule(race_date, today)
+        st.markdown(iv.schedule_html(training_weeks, start_date, start_date.date() < today.date()),
+                    unsafe_allow_html=True)
+
+    # --- STEP 3 練習条件 ---
+    with st.container(key="amc-step-3"):
+        st.markdown(iv.step_html(3, "練習条件"), unsafe_allow_html=True)
+        col1, col2 = st.columns(2)
         with col1:
-            weekly_distance = st.number_input("週間走行距離（km）", min_value=10, max_value=250, value=60, step=5)
+            with st.container(key="amc-field-dist"):
+                weekly_distance = st.number_input("週間走行距離（km）", min_value=10, max_value=250, value=60, step=5,
+                                                  key="weekly_distance")
         with col2:
-            training_days = st.selectbox("練習可能日数/週", [1, 2, 3, 4, 5, 6, 7], index=5)
+            with st.container(key="amc-field-days"):
+                training_days = st.radio("練習可能日数/週", [1, 2, 3, 4, 5, 6, 7], index=5, horizontal=True,
+                                         key="amc_pill_days")
+                # 日数を減らすと選べる回数も減る。選択肢が変わるとウィジェットの値が既定値に戻るため、
+                # 利用者が選んだ回数を別に覚えておき、選べる範囲に収めて毎回入れ直す
+                point_options = list(range(1, min(training_days, 4) + 1))
+                wanted = st.session_state.get("point_wanted", 2)
+                st.session_state.amc_pill_point = min(wanted, point_options[-1])
+                point_training_days = st.radio("ポイント練習回数/週", point_options, horizontal=True,
+                                               key="amc_pill_point", on_change=_remember_point)
+                if wanted > point_options[-1]:
+                    st.caption(f"練習日数に合わせて、ポイント練習は週{point_options[-1]}回になります。")
+
+        col1, col2, col3 = st.columns([2, 1, 2])
+        with col1:
+            st.markdown(iv.label_html("ニックネーム", "必須"), unsafe_allow_html=True)
+            name = st.text_input("ニックネーム", placeholder="例: 太郎", label_visibility="collapsed", key="nickname")
+        with col2:
+            st.markdown(iv.label_html("年齢"), unsafe_allow_html=True)
+            age = st.number_input("年齢", min_value=10, max_value=100, value=40, label_visibility="collapsed", key="age")
         with col3:
-            max_point_days = min(training_days, 4)
-            point_options = list(range(1, max_point_days + 1))
-            default_index = min(1, len(point_options) - 1)
-            point_training_days = st.selectbox("ポイント練習回数/週", point_options, index=default_index)
-        
-        st.markdown('AIコーチへの連絡事項 <span style="background-color: #1976D2; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-left: 4px;">任意</span>', unsafe_allow_html=True)
+            st.markdown(iv.label_html("性別"), unsafe_allow_html=True)
+            gender = st.radio("性別", ["男性", "女性", "その他"], horizontal=True,
+                              label_visibility="collapsed", key="amc_pill_gender")
+
+        st.markdown(iv.label_html("AIコーチへの連絡事項", "任意"), unsafe_allow_html=True)
         concerns = st.text_area(
-            "AIコーチへの連絡事項", 
+            "AIコーチへの連絡事項",
             placeholder="例: 右膝に違和感がある、2/5は練習できない、土日セット練希望",
-            height=80,
-            label_visibility="collapsed"
+            height=90, label_visibility="collapsed", key="concerns")
+
+    # 走力の予告（計算は送信処理と同じ関数。送信するまで計画は作らない）
+    current_vdot = calculate_vdot_from_time(
+        df_vdot, "フルマラソン", current_h * 3600 + current_m * 60 + current_s)["vdot"]
+    target_vdot = calculate_vdot_from_time(
+        df_vdot, "フルマラソン", target_h * 3600 + target_m * 60 + target_s)["vdot"]
+    max_diff = get_max_vdot_diff(current_vdot, training_weeks) if current_vdot else None
+    vdot_slot.markdown(iv.vdot_preview_html(current_vdot, target_vdot, max_diff), unsafe_allow_html=True)
+    if target_vdot:
+        notice = iv.requirement_html(
+            validate_training_conditions(target_vdot, weekly_distance, training_days, point_training_days),
+            weekly_distance, training_days, point_training_days)
+        if notice:
+            st.markdown(notice, unsafe_allow_html=True)
+
+    # AIモデル選択（開発者オプション: URLに ?dev=1 を指定した場合のみ表示）
+    selected_model = GEMINI_DEFAULT_MODEL
+    if query_params.get("dev") == "1":
+        model_options = list(GEMINI_AVAILABLE_MODELS.keys())
+        model_labels = list(GEMINI_AVAILABLE_MODELS.values())
+        selected_model_label = st.selectbox(
+            "使用するAIモデル（開発者オプション）",
+            model_labels,
+            index=model_options.index(GEMINI_DEFAULT_MODEL),
+            help="Flash: 高精度な計画生成 / Flash Lite: 高速・軽量な計画生成"
         )
-        
-        st.markdown("---")
-        
-        # AIモデル選択
-        # AIモデル選択（開発者オプション: URLに ?dev=1 を指定した場合のみ表示）
-        is_dev_mode = query_params.get("dev") == "1"
-        if is_dev_mode:
-            st.markdown('<div class="form-section-title">🤖 AIモデル選択（開発者オプション）</div>', unsafe_allow_html=True)
-            model_options = list(GEMINI_AVAILABLE_MODELS.keys())
-            model_labels = list(GEMINI_AVAILABLE_MODELS.values())
-            default_idx = model_options.index(GEMINI_DEFAULT_MODEL)
-            selected_model_label = st.selectbox(
-                "使用するAIモデル",
-                model_labels,
-                index=default_idx,
-                help="Flash: 高精度な計画生成 / Flash Lite: 高速・軽量な計画生成"
+        selected_model = model_options[model_labels.index(selected_model_label)]
+
+    if st.button("トレーニング計画を作成", use_container_width=True, type="primary", key="amc_submit"):
+        st.session_state.selected_model = selected_model
+        process_form_submission(
+            name, age, gender, current_h, current_m, current_s,
+            target_h, target_m, target_s, race_name, race_date,
+            practice_races, weekly_distance, training_days,
+            point_training_days, concerns, df_vdot, df_pace
+        )
+
+
+def _remember_point():
+    st.session_state.point_wanted = st.session_state.amc_pill_point
+
+
+def _time_inputs(label, prefix, h, m, s):
+    """時・分・秒の入力欄（キーは {prefix}_h / _m / _s）"""
+    with st.container(key=f"amc-field-{prefix}"):
+        st.markdown(iv.label_html(label), unsafe_allow_html=True)
+        with st.container(key=f"amc-hms-{prefix}"):
+            return (
+                st.number_input("時間", min_value=2, max_value=6, value=h, step=1, key=f"{prefix}_h"),
+                st.number_input("分", min_value=0, max_value=59, value=m, step=1, key=f"{prefix}_m"),
+                st.number_input("秒", min_value=0, max_value=59, value=s, step=1, key=f"{prefix}_s"),
             )
-            selected_model = model_options[model_labels.index(selected_model_label)]
-            st.markdown("---")
+
+
+def calculate_schedule(race_date, today):
+    """レース日と今日から (計画週数, 開始日) を求める（入力画面の予告と送信処理で共用）"""
+    race_dt = datetime.combine(race_date, datetime.min.time())
+    days_until_race = (race_dt - today).days
+    actual_weeks = days_until_race // 7
+    
+    # 12週未満の場合はレース日から逆算して12週前を開始日に設定
+    # 12週以上の場合は今日から開始
+    if actual_weeks < MIN_TRAINING_WEEKS:
+        # レース日から12週前の月曜日を計算
+        start_date = race_dt - timedelta(weeks=MIN_TRAINING_WEEKS)
+        # 月曜日に調整（その週の月曜日）
+        days_since_monday = start_date.weekday()
+        start_date = start_date - timedelta(days=days_since_monday)
+        # 月曜調整後の実際の週数を再計算（端数は切り上げて1週間とする）
+        actual_days = (race_dt - start_date).days
+        training_weeks = (actual_days + 6) // 7
+    else:
+        # 開始日は今日の次の月曜日（または今日が月曜なら今日）
+        if today.weekday() == 0:
+            start_date = today.replace(hour=0, minute=0, second=0, microsecond=0)
         else:
-            selected_model = GEMINI_DEFAULT_MODEL
-        
-        # 送信ボタン
-        submitted = st.form_submit_button("🚀 トレーニング計画を作成", use_container_width=True, type="primary")
-        
-        if submitted:
-            st.session_state.selected_model = selected_model
-            process_form_submission(
-                name, age, gender, current_h, current_m, current_s,
-                target_h, target_m, target_s, race_name, race_date,
-                practice_races, weekly_distance, training_days,
-                point_training_days, concerns, df_vdot, df_pace
-            )
+            days_until_monday = 7 - today.weekday()
+            start_date = today + timedelta(days=days_until_monday)
+            start_date = start_date.replace(hour=0, minute=0, second=0, microsecond=0)
+        # 週数は開始日（月曜）からレース日までの実期間で数える（端数は切り上げ）。
+        # 今日からの日数//7 だと日曜・月曜の生成で実期間より1週少なくなり、
+        # AIが開始日を1週後ろへずらしていた（v1.13.5で修正）
+        training_weeks = ((race_dt - start_date).days + 6) // 7
+    return training_weeks, start_date
 
 
 def process_form_submission(name, age, gender, current_h, current_m, current_s,
@@ -447,35 +476,8 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
     vdot_diff = target_vdot_result["vdot"] - vdot_result["vdot"]
     
     # トレーニング期間の計算（VDOT差判定に必要なため先に計算）
-    race_dt = datetime.combine(race_date, datetime.min.time())
-    today = jst_now()
-    days_until_race = (race_dt - today).days
-    actual_weeks = days_until_race // 7
-    
-    # 12週未満の場合はレース日から逆算して12週前を開始日に設定
-    # 12週以上の場合は今日から開始
-    if actual_weeks < MIN_TRAINING_WEEKS:
-        # レース日から12週前の月曜日を計算
-        start_date = race_dt - timedelta(weeks=MIN_TRAINING_WEEKS)
-        # 月曜日に調整（その週の月曜日）
-        days_since_monday = start_date.weekday()
-        start_date = start_date - timedelta(days=days_since_monday)
-        # 月曜調整後の実際の週数を再計算（端数は切り上げて1週間とする）
-        actual_days = (race_dt - start_date).days
-        training_weeks = (actual_days + 6) // 7
-    else:
-        # 開始日は今日の次の月曜日（または今日が月曜なら今日）
-        if today.weekday() == 0:
-            start_date = today.replace(hour=0, minute=0, second=0, microsecond=0)
-        else:
-            days_until_monday = 7 - today.weekday()
-            start_date = today + timedelta(days=days_until_monday)
-            start_date = start_date.replace(hour=0, minute=0, second=0, microsecond=0)
-        # 週数は開始日（月曜）からレース日までの実期間で数える（端数は切り上げ）。
-        # 今日からの日数//7 だと日曜・月曜の生成で実期間より1週少なくなり、
-        # AIが開始日を1週後ろへずらしていた（v1.13.5で修正）
-        training_weeks = ((race_dt - start_date).days + 6) // 7
-    
+    training_weeks, start_date = calculate_schedule(race_date, jst_now())
+
     # 現在のVDOTとトレーニング期間に応じた許容VDOT差を取得
     max_vdot_diff = get_max_vdot_diff(vdot_result["vdot"], training_weeks)
     

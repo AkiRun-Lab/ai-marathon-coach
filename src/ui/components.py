@@ -10,6 +10,7 @@ import streamlit as st
 
 from ..config import APP_NAME, APP_VERSION, SHOE_CTA_VARIANTS, SHOE_FINDER_URL, jst_now
 from ..result_view import load_summary
+from .input_view import footer_html, title_html
 from .plan_view import head_html, load_chart_html, shoe_cta_html, shoe_finder_html
 
 
@@ -237,15 +238,13 @@ def load_css() -> None:
 
 def render_header() -> None:
     """アプリヘッダーを表示"""
-    st.markdown(f'<h1 class="main-header">🏃 {APP_NAME}</h1>', unsafe_allow_html=True)
-    st.markdown(f'<p class="version-tag">Version {APP_VERSION}</p>', unsafe_allow_html=True)
-    st.markdown('<p class="sub-header">ジャック・ダニエルズのVDOT理論に基づく、あなただけのトレーニング計画</p>', unsafe_allow_html=True)
+    st.markdown(title_html(APP_NAME, APP_VERSION), unsafe_allow_html=True)
 
 
 def render_footer() -> None:
     """フッターを表示（開発者情報・ブログリンク含む）"""
     st.markdown("---")
-    
+
     # 更新履歴（CHANGELOG.mdから読み込み）
     with st.expander("📋 更新履歴", expanded=False):
         changelog_path = os.path.join(os.path.dirname(__file__), "../../CHANGELOG.md")
@@ -255,23 +254,8 @@ def render_footer() -> None:
             st.markdown(changelog_content)
         except FileNotFoundError:
             st.markdown("更新履歴ファイルが見つかりません。")
-    
-    # 開発者情報（縦並び・中央揃え）
-    st.markdown("""
-<div style="text-align: center;">
-    <p><strong>👤 開発者: あきら</strong><br>🏃 フルマラソンPB 2:46:27</p>
-    <p>
-        📝 <a href="https://akirun.net/" target="_blank">AkiRun｜走りを科学でアップデート</a><br>
-        📖 <a href="https://akirun.net/ai-marathon-coach-guide/" target="_blank">マラソントレーニング・プランナーの使い方</a>
-    </p>
-</div>
-    """, unsafe_allow_html=True)
-    
-    st.markdown(
-        f'<p style="text-align: center; color: #888; font-size: 0.85rem; margin-top: 1rem;">'
-        f'{APP_NAME} v{APP_VERSION} | © 2025–{jst_now().year} AkiRun</p>',
-        unsafe_allow_html=True
-    )
+
+    st.markdown(footer_html(APP_NAME, APP_VERSION, jst_now().year), unsafe_allow_html=True)
 
 
 def render_vdot_explanation() -> None:
