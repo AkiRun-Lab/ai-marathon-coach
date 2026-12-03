@@ -50,6 +50,9 @@ def test_default_week():
     assert rv.default_week_no(s, datetime(2026, 12, 3), 16) == 1
     assert rv.default_week_no(s, datetime(2026, 12, 14, 8), 16) == 2
     assert rv.default_week_no(s, datetime(2027, 12, 1), 16) == 16
+    assert rv.current_week_no(s, datetime(2026, 12, 3), 16) is None
+    assert rv.current_week_no(s, datetime(2026, 12, 14, 8), 16) == 2
+    assert rv.current_week_no(s, datetime(2027, 12, 1), 16) is None
 
 
 def test_html_is_escaped_and_single_line():

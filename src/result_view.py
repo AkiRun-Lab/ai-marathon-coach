@@ -113,6 +113,15 @@ def default_week_no(start_date, today, num_weeks: int) -> int:
     return max(1, min(n, max(num_weeks, 1)))
 
 
+def current_week_no(start_date, today, num_weeks: int) -> Optional[int]:
+    """今日を含む週。計画期間外ならNone"""
+    try:
+        n = (today.date() - start_date.date()).days // 7 + 1
+    except AttributeError:
+        return None
+    return n if 1 <= n <= num_weeks else None
+
+
 def load_summary(stats) -> Optional[dict]:
     """{weeks, total, avg, peak_week, peak} （表示用文字列）。集計不能ならNone"""
     load = stats.get("weekly_load") if isinstance(stats, dict) else None

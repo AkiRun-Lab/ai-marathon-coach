@@ -71,6 +71,8 @@ def init_session_state():
         "plan_data": None,
         # 週数不足の警告文（rerunで消えないよう保持する）
         "plan_warning": None,
+        # 結果画面で選択中の週（計画の配列順・1始まり）
+        "selected_week": None,
         "data_loaded": False,
         "training_weeks": 12,
         "start_date": None,
@@ -539,6 +541,7 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
     st.session_state.plan_stats = None
     st.session_state.plan_data = None
     st.session_state.plan_warning = None
+    st.session_state.selected_week = None
     st.session_state.generation_state = "pending"
     st.session_state.generation_error = None
     st.session_state.generation_thread = None
@@ -857,22 +860,45 @@ def render_phase_paces(vdot_info, effective_target_vdot, training_weeks, df_pace
                     unsafe_allow_html=True)
 
 
+def _select_week(no):
+    st.session_state.selected_week = no
+
+
 def render_week_browser(weeks, training_weeks, start_date):
-    """フェーズ→週の切替と週カード"""
+    """全週のタイムライン（期＝見出し、週＝ボタン）と週カード"""
+    by_no = {w["no"]: w for w in weeks}
+    nos = list(by_no)
+    today = jst_now()
+    if st.session_state.get("selected_week") not in by_no:
+        default = rv.default_week_no(start_date, today, nos[-1])
+        st.session_state.selected_week = default if default in by_no else nos[0]
+    no = st.session_state.selected_week
+    this_week = rv.current_week_no(start_date, today, nos[-1])
+    week = by_no[no]
+    phase = week["phase"]
+
     with st.container(key="amc-card-weeks"):
-        st.markdown(pv.head_html("週間トレーニング計画"), unsafe_allow_html=True)
-        default = rv.default_week_no(start_date, jst_now(), weeks[-1]["no"])
-        by_no = {w["no"]: w for w in weeks}
-        default = default if default in by_no else weeks[0]["no"]
-        phases = sorted({w["phase"] for w in weeks})
-        phase = st.radio("フェーズ", phases, index=phases.index(by_no[default]["phase"]),
-                         format_func=lambda i: rv.PHASE_NAMES[i], horizontal=True,
-                         key="amc_phase", label_visibility="collapsed")
-        nos = [w["no"] for w in weeks if w["phase"] == phase]
-        no = st.radio("週", nos, index=nos.index(default) if default in nos else 0,
-                      format_func=lambda n: f"第{n}週", horizontal=True,
-                      key=f"amc_week_{phase}", label_visibility="collapsed")
-        st.markdown(pv.week_html(by_no[no]), unsafe_allow_html=True)
+        st.markdown(pv.head_html("週間トレーニング計画", "番号を押すと、その週の練習を表示します"), unsafe_allow_html=True)
+        with st.container(key="amc-tl"):
+            for i in sorted({w["phase"] for w in weeks}):
+                with st.container(key=f"amc-tl-p{i}"):
+                    st.markdown(pv.timeline_head_html(i, i == phase), unsafe_allow_html=True)
+                    with st.container(key=f"amc-tl-w{i}", horizontal=True):
+                        for w in weeks:
+                            if w["phase"] == i:
+                                label = f"{w['no']} 今週" if w["no"] == this_week else str(w["no"])
+                                st.button(label, key=f"amc_wk_{w['no']}", on_click=_select_week, args=(w["no"],),
+                                          type="primary" if w["no"] == no else "secondary")
+        pos = nos.index(no)
+        with st.container(key="amc-tl-nav"):
+            prev_no = nos[pos - 1] if pos > 0 else None
+            next_no = nos[pos + 1] if pos < len(nos) - 1 else None
+            st.button(f"◀ 第{prev_no}週" if prev_no else "◀", key="amc_prev", disabled=prev_no is None,
+                      on_click=_select_week, args=(prev_no,))
+            st.markdown(pv.week_head_html(week, training_weeks), unsafe_allow_html=True)
+            st.button(f"第{next_no}週 ▶" if next_no else "▶", key="amc_next", disabled=next_no is None,
+                      on_click=_select_week, args=(next_no,))
+        st.markdown(pv.week_html(week), unsafe_allow_html=True)
     # フェーズ1・3の最終週にギアCTA（計画Markdown内のCTAと同じ位置）
     if phase in (0, 2) and no == rv.phase_ranges(training_weeks)[phase][1]:
         st.markdown(pv.phase_end_cta_html(phase), unsafe_allow_html=True)

@@ -90,7 +90,8 @@ h1.main-header {
 .amc-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:8px;font-size:13px;color:#C9D2DE}
 .amc-legend span{display:flex;align-items:center;gap:6px}
 .amc-legend i{width:12px;height:12px;border-radius:4px}
-.amc-weekhead{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:4px 0 10px;font-size:20px}
+.amc-weekhead{text-align:center;font-size:20px;line-height:1.5}
+.amc-weekhead .ph{font-size:14px;color:#C9D2DE}
 .amc-days{display:flex;flex-direction:column;gap:8px}
 .amc-day{display:grid;grid-template-columns:84px 46px minmax(0,1fr) 90px 76px 150px;gap:14px;align-items:center;background:#182130;border:1px solid #182130;border-radius:12px;padding:12px 14px}
 .amc-day.rest .bar{visibility:hidden}
@@ -113,17 +114,23 @@ a.amc-btn.alt{background:#5BC0DE}
 a.amc-btn.alt:hover{background:#8AD6EC}
 .amc-prog .track{height:10px;border-radius:5px;background:#0B0F17;margin-bottom:12px}
 .amc-prog .track i{display:block;height:10px;border-radius:5px;background:#C8F34A}
-/* st.container(key=...) のカード化と、フェーズ・週のピル切替 */
+/* st.container(key=...) のカード化と、週タイムライン */
 [class*="st-key-amc-card-"]{background:#131A24;border-radius:16px;padding:22px 26px;box-sizing:border-box}
 [class*="st-key-amc-card-"] [data-testid=stMarkdownContainer]:has(> div){margin-bottom:0 !important}
-[class*="st-key-amc_phase"] [role=radiogroup],[class*="st-key-amc_week"] [role=radiogroup]{display:flex;flex-wrap:wrap;gap:6px}
-[class*="st-key-amc_phase"] label[data-baseweb=radio],[class*="st-key-amc_week"] label[data-baseweb=radio]{margin:0;padding:0 16px;min-height:44px;border-radius:999px;background:#182130;cursor:pointer;align-items:center}
-[class*="st-key-amc_phase"] label[data-baseweb=radio] > div:first-of-type,[class*="st-key-amc_week"] label[data-baseweb=radio] > div:first-of-type{display:none}
-[class*="st-key-amc_phase"] label[data-baseweb=radio]:has(input:checked),[class*="st-key-amc_week"] label[data-baseweb=radio]:has(input:checked){background:#C8F34A}
-[class*="st-key-amc_phase"] label p,[class*="st-key-amc_week"] label p{font-size:14px;font-weight:700;color:#C9D2DE}
-[class*="st-key-amc_phase"] label:has(input:checked) p,[class*="st-key-amc_week"] label:has(input:checked) p{color:#0B0F17}
-[class*="st-key-amc_phase"] label:has(input:focus-visible),[class*="st-key-amc_week"] label:has(input:focus-visible){outline:2px solid #E8EDF3}
-[class*="st-key-amc_phase"] label[data-baseweb=radio] > div:last-of-type,[class*="st-key-amc_week"] label[data-baseweb=radio] > div:last-of-type{padding-left:0}
+.st-key-amc-tl{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px !important}
+.st-key-amc-tl > *{min-width:0;width:100% !important}
+[class*="st-key-amc-tl-p"]{gap:8px !important}
+[class*="st-key-amc-tl-w"]{gap:6px !important;flex-wrap:wrap !important}
+.amc-tlhead{border-radius:8px;padding:6px 8px;text-align:center;font-size:13px;font-weight:700;color:#A9B4C3;border-bottom:3px solid transparent}
+.amc-tlhead.on{color:#E8EDF3;border-bottom-color:#C8F34A}
+[class*="st-key-amc_wk_"] button{min-width:44px;min-height:44px;padding:0 10px;border-radius:12px;background:#182130;border:1px solid #33415A}
+[class*="st-key-amc_wk_"] button p{font-family:'Barlow Semi Condensed','Noto Sans JP',sans-serif;font-size:18px;font-weight:600;color:#C9D2DE;white-space:nowrap}
+[class*="st-key-amc_wk_"] button:hover,.st-key-amc_prev button:hover,.st-key-amc_next button:hover{border-color:#C8F34A}
+[class*="st-key-amc_wk_"] button[kind=primary]{background:#C8F34A;border-color:#C8F34A}
+[class*="st-key-amc_wk_"] button[kind=primary] p{color:#0B0F17;font-weight:700}
+.st-key-amc-tl-nav{display:grid !important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px !important;border-top:1px solid #1E2836;padding-top:14px}
+.st-key-amc-tl-nav > *{width:auto !important;min-width:0}
+.st-key-amc_prev button,.st-key-amc_next button{min-height:44px;border-radius:999px;background:transparent;border:1px solid #33415A;white-space:nowrap}
 .st-key-amc_download button,.st-key-amc_retry button{min-height:60px;border-radius:16px;background:#C8F34A;border:0;color:#0B0F17}
 .st-key-amc_download button p,.st-key-amc_retry button p{font-size:17px;font-weight:700;color:#0B0F17}
 .st-key-amc_download button:hover,.st-key-amc_retry button:hover{background:#E2FF8A}
@@ -143,4 +150,12 @@ a.amc-btn.alt:hover{background:#8AD6EC}
 .amc-pk .nm{display:none}
 .amc-pace{min-width:420px}
 a.amc-btn{width:100%}
+.st-key-amc-tl{grid-template-columns:1fr}
+[class*="st-key-amc-tl-p"]{display:grid !important;grid-template-columns:84px minmax(0,1fr);align-items:start}
+[class*="st-key-amc-tl-p"] > *{width:100% !important;min-width:0}
+.amc-tlhead{padding:11px 2px;min-height:44px;box-sizing:border-box}
+.st-key-amc-tl-nav{grid-template-columns:1fr 1fr}
+.st-key-amc-tl-nav > :nth-child(2){grid-column:1 / -1;grid-row:1}
+.st-key-amc-tl-nav button{width:100%}
+.amc-weekhead .ph{display:block}
 }

@@ -102,9 +102,18 @@ def week_html(week):
         rows.append(f'<div class="amc-day{" rest" if rest else ""}{" race" if d["race"] else ""}"><span class="d">{_e(d["date"])}</span>{tag}'
                     f'<div class="m"><b>{_rich(d["menu"])}</b>{advice}</div><div class="bar"><i style="width:{d["bar"]:.1f}%;background:{color}"></i></div>'
                     f'<span class="km">{_e(d["distance"])}</span><span class="pc">{_e(d["pace"])}</span></div>')
-    meta = " ・ ".join(x for x in (week["dates"], week["total"] and f'週間走行距離 {week["total"]}') if x)
     body = "".join(rows) or '<div class="amc-label">この週の練習データを表示できません。下の計画全文をご確認ください。</div>'
-    return f'<div class="amc-weekhead"><b>第{week["no"]}週</b><span class="amc-label">{_e(meta)}</span></div><div class="amc-days">{body}</div>'
+    return f'<div class="amc-days">{body}</div>'
+
+
+def week_head_html(week, training_weeks):
+    meta = " ・ ".join(x for x in (week["dates"], week["total"] and f'週間走行距離 {week["total"]}') if x)
+    return (f'<div class="amc-weekhead"><div><b>第{week["no"]}週</b> <span class="ph">{PHASE_NAMES[week["phase"]]}'
+            f'（{int(training_weeks)}週中{week["no"]}週目）</span></div><div class="amc-label">{_e(meta)}</div></div>')
+
+
+def timeline_head_html(phase, active):
+    return f'<div class="amc-tlhead p{phase}{" on" if active else ""}">{PHASE_NAMES[phase]}</div>'
 
 
 def _cta(title, desc, url, label, note="", top="", own=False):

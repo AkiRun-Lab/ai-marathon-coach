@@ -182,19 +182,35 @@ def test_new_submission_resets_plan(app):
     submit(app)
     assert app.session_state.plan_data is None
     assert app.session_state.plan_warning is None
+    assert app.session_state.selected_week is None
 
 
 def test_week_switch_and_phase_end_cta(app):
+    def btn(key):
+        return next(b for b in app.button if b.key == key)
+
+    def has_cta(t):
+        return any("amc-card cta" in m.value and t in m.value for m in app.markdown)
+
     submit(app)
     n = len(FakeClient.calls)
-    assert by_label(app.radio, "週").value == 1
-    assert "基礎構築期を終えたあなたへ" not in [m.value for m in app.markdown if "amc-card cta" in m.value][0]
-    last = app.session_state.training_weeks // 4
-    by_label(app.radio, "週").set_value(last).run()
-    assert any("amc-card cta" in m.value and "基礎構築期を終えたあなたへ" in m.value for m in app.markdown)
-    by_label(app.radio, "フェーズ").set_value(2).run()
-    by_label(app.radio, "週").set_value(last * 3).run()
-    assert any("amc-card cta" in m.value and "レース本番が近づいて" in m.value for m in app.markdown)
+    weeks = app.session_state.training_weeks
+    assert app.session_state.selected_week == 1
+    assert btn("amc_prev").disabled and not btn("amc_next").disabled
+    assert len([b for b in app.button if b.key.startswith("amc_wk_")]) == weeks
+    assert not has_cta("基礎構築期を終えたあなたへ")
+    last = weeks // 4
+    btn(f"amc_wk_{last}").click().run()
+    assert has_cta("基礎構築期を終えたあなたへ")
+    btn("amc_next").click().run()  # 期をまたいで次の週へ
+    assert app.session_state.selected_week == last + 1
+    assert not has_cta("基礎構築期を終えたあなたへ")
+    btn(f"amc_wk_{last * 3}").click().run()
+    assert has_cta("レース本番が近づいて")
+    btn(f"amc_wk_{weeks}").click().run()
+    assert btn("amc_next").disabled
+    btn("amc_prev").click().run()
+    assert app.session_state.selected_week == weeks - 1
     assert not app.exception and len(FakeClient.calls) == n
 
 
