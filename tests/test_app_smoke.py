@@ -1,0 +1,178 @@
+"""
+アプリ全体のスモークテスト（Streamlit AppTest）
+
+実際の app.py を通し、入力→生成→結果表示・CTA・エラー処理が壊れていないことを確認する。
+GeminiClient は必ず偽物に差し替える（APIは呼ばない・実キーも読まない）。
+"""
+import json
+import os
+import re
+import sys
+from datetime import timedelta
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, APP_DIR)
+
+import src.ai  # noqa: E402
+from src.config import (  # noqa: E402
+    AMAZON_STORE_URL, GEMINI_FALLBACK_LABEL, GEMINI_FALLBACK_MODEL,
+    SHOE_CTA_VARIANTS, SHOE_FINDER_URL, jst_now,
+)
+
+
+def make_plan(weeks):
+    menus = [("休養", "", ""), ("T 閾値走", "12km", "T 4:35/km"), ("Eジョグ", "10km", "E 5:40/km")]
+    days = [{"date": f"01/{i + 1:02d}", "menu": menus[i % 3][0], "distance": menus[i % 3][1],
+             "pace": menus[i % 3][2], "advice": "無理をしない"} for i in range(7)]
+    return json.dumps({"plan": {
+        "introduction": "導入文です", "basic_info": {"target_race": "テストマラソン"},
+        "vdot_paces": {}, "phase_overview": "概要です",
+        "weekly_schedules": [{"week": w + 1, "dates": "d", "days": days, "total_distance": "50km"}
+                             for w in range(weeks)],
+        "precautions": ["注意です"], "coach_message": "メッセージです", "footer": "f"}}, ensure_ascii=False)
+
+
+class FakeClient:
+    """モデル名を受け、respond(model_name) の結果を返す/送出する偽クライアント"""
+    respond = None
+    calls = []
+
+    def __init__(self, api_key, model_name=None):
+        assert api_key == "dummy"
+        self.model_name = model_name
+
+    def generate_content(self, prompt, max_output_tokens=None):
+        type(self).calls.append((self.model_name, prompt))
+        return type(self).respond(self.model_name, prompt)
+
+
+def full_plan(_model, prompt):
+    return make_plan(int(re.search(r"全(\d+)週間のトレーニング計画", prompt).group(1)))
+
+
+@pytest.fixture
+def app(monkeypatch):
+    monkeypatch.chdir(APP_DIR)
+    monkeypatch.setattr(src.ai, "GeminiClient", FakeClient)
+    FakeClient.calls = []
+    FakeClient.respond = staticmethod(full_plan)
+    at = AppTest.from_file(os.path.join(APP_DIR, "app.py"), default_timeout=60)
+    at.secrets["GEMINI_API_KEY"] = "dummy"
+    return at
+
+
+def by_label(items, label):
+    return next(i for i in items if label in i.label)
+
+
+def submit(at, weeks_ahead=20):
+    at.run()
+    by_label(at.text_input, "ニックネーム").set_value("太郎")
+    by_label(at.text_input, "本番レース名").set_value("テストマラソン")
+    by_label(at.date_input, "本番レース日").set_value(jst_now().date() + timedelta(weeks=weeks_ahead))
+    by_label(at.button, "トレーニング計画を作成").click()
+    return at.run()
+
+
+def md(at):
+    return "\n".join(str(m.value) for m in at.markdown)
+
+
+def test_initial_render(app):
+    app.run()
+    assert not app.exception
+    assert FakeClient.calls == []
+
+
+def test_required_errors_do_not_generate(app):
+    app.run()
+    by_label(app.button, "トレーニング計画を作成").click().run()
+    assert len(app.error) == 2
+    assert FakeClient.calls == []
+
+
+def test_url_params(app):
+    for k, v in {"best_h": "3", "best_m": "29", "best_s": "30",
+                 "target_h": "3", "target_m": "19", "target_s": "50"}.items():
+        app.query_params[k] = v
+    submit(app)
+    assert not app.exception
+    assert app.session_state.user_data["current_time"] == "3:29:30"
+    assert app.session_state.user_data["target_time"] == "3:19:50"
+
+
+def test_generate_and_persist(app):
+    submit(app)
+    assert not app.exception
+    assert app.session_state.generation_state == "done"
+    assert app.session_state.plan_data["introduction"] == "導入文です"
+    assert len(app.session_state.plan_data["weekly_schedules"]) == app.session_state.training_weeks
+    plan = app.session_state.training_plan
+    app.run()
+    assert not app.exception
+    assert app.session_state.training_plan == plan
+    assert "導入文です" in md(app)
+    assert len(FakeClient.calls) == 1  # 再実行で二重生成しない
+
+
+def test_result_ctas(app):
+    submit(app)
+    app.run()  # 待機画面のCTAを除いた結果画面で確認
+    text = md(app)
+    stats = app.session_state.plan_stats
+    url = SHOE_CTA_VARIANTS[stats["cta_category"]]["url"]
+    tag = re.search(r'<a [^>]*href="' + re.escape(url) + r'"[^>]*>', text).group(0)
+    assert "sponsored" in tag and 'target="_blank"' in tag
+    assert "Amazonのアソシエイト" in text
+    assert f"{SHOE_FINDER_URL}?vdot=" in text
+    # フェーズ1・3終了後のCTA（計画本文）
+    assert app.session_state.training_plan.count(AMAZON_STORE_URL) == 2
+
+
+def test_short_plan_warning_survives_rerun(app):
+    FakeClient.respond = staticmethod(lambda m, p: make_plan(3))
+    submit(app)
+    app.run()
+    assert any("3週分しか" in w.value for w in app.warning)
+
+
+def test_fallback_label(app, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+
+    def respond(model, prompt):
+        if model != GEMINI_FALLBACK_MODEL:
+            raise RuntimeError("503_SERVICE_UNAVAILABLE")
+        return full_plan(model, prompt)
+    FakeClient.respond = staticmethod(respond)
+    submit(app)
+    assert app.session_state.plan_used_fallback
+    assert any(GEMINI_FALLBACK_LABEL in c.value for c in app.caption)
+    # 表示名と実モデルIDの同期（例: "Gemini 3.6 Flash" ⇔ "gemini-3.6-flash"）
+    assert GEMINI_FALLBACK_LABEL.lower().replace(" ", "-") == GEMINI_FALLBACK_MODEL
+
+
+@pytest.mark.parametrize("bad", ["{broken", ""])
+def test_bad_response_shows_retry(app, bad):
+    FakeClient.respond = staticmethod(lambda m, p: bad)
+    submit(app)
+    assert not app.exception
+    assert app.session_state.generation_state == "error"
+    n = len(FakeClient.calls)
+    app.run()
+    assert len(FakeClient.calls) == n  # 自動再生成しない
+    FakeClient.respond = staticmethod(full_plan)
+    by_label(app.button, "再生成").click().run()
+    assert app.session_state.generation_state == "done"
+
+
+def test_new_submission_resets_plan(app):
+    submit(app)
+    app.session_state["form_submitted"] = False
+    app.session_state["plan_warning"] = "古い警告"
+    FakeClient.respond = staticmethod(lambda m, p: "{broken")
+    submit(app)
+    assert app.session_state.plan_data is None
+    assert app.session_state.plan_warning is None

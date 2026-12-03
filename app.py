@@ -17,7 +17,7 @@ from src.config import (
     get_max_vdot_diff, validate_training_conditions,
     get_max_output_tokens, jst_now,
     GEMINI_AVAILABLE_MODELS, GEMINI_DEFAULT_MODEL,
-    GEMINI_FALLBACK_MODEL, FALLBACK_MAX_ATTEMPTS,
+    GEMINI_FALLBACK_MODEL, GEMINI_FALLBACK_LABEL, FALLBACK_MAX_ATTEMPTS,
     AMAZON_STORE_URL,
 )
 from src.data_loader import load_csv_data
@@ -65,6 +65,10 @@ def init_session_state():
         "training_paces": None,
         "training_plan": None,
         "plan_stats": None,
+        # パース済みの計画dict（結果画面のカード表示用。型は保証されないため利用側で防御する）
+        "plan_data": None,
+        # 週数不足の警告文（rerunで消えないよう保持する）
+        "plan_warning": None,
         "data_loaded": False,
         "training_weeks": 12,
         "start_date": None,
@@ -383,7 +387,7 @@ def render_input_form(df_vdot, df_pace):
                 "使用するAIモデル",
                 model_labels,
                 index=default_idx,
-                help="Gemini 3 Flash: 高精度な計画生成 / Gemini 3.1 Flash Lite: 高速・軽量な計画生成"
+                help="Flash: 高精度な計画生成 / Flash Lite: 高速・軽量な計画生成"
             )
             selected_model = model_options[model_labels.index(selected_model_label)]
             st.markdown("---")
@@ -531,6 +535,8 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
     # 生成状態をリセット（前回の計画・エラー・スレッド参照を破棄）
     st.session_state.training_plan = None
     st.session_state.plan_stats = None
+    st.session_state.plan_data = None
+    st.session_state.plan_warning = None
     st.session_state.generation_state = "pending"
     st.session_state.generation_error = None
     st.session_state.generation_thread = None
@@ -903,11 +909,13 @@ def render_result_page(df_vdot, df_pace, api_key):
                         time.sleep(0.4)
                         progress_bar.empty()
 
-                        # 週数チェック（警告のみ、ブロックはしない）
+                        # 週数チェック（警告のみ、ブロックはしない。表示は計画の直前で行う）
+                        st.session_state.plan_warning = None
                         if actual_weeks < training_weeks:
-                            st.warning(f"⚠️ AIが{training_weeks}週中{actual_weeks}週分しか出力できませんでした。再度お試しください。")
+                            st.session_state.plan_warning = (f"⚠️ AIが{training_weeks}週中{actual_weeks}週分しか出力できませんでした。再度お試しください。")
 
                         st.session_state.training_plan = markdown_plan
+                        st.session_state.plan_data = plan_dict
                         st.session_state.plan_stats = summarize_plan_stats(plan_dict)
                         st.session_state.plan_used_fallback = used_fallback
                         st.session_state.generation_state = "done"
@@ -925,7 +933,10 @@ def render_result_page(df_vdot, df_pace, api_key):
         st.markdown("---")
         st.markdown("## 📋 トレーニング計画")
         if st.session_state.get("plan_used_fallback"):
-            st.caption("※ APIの混雑のため、代替モデル（Gemini 3 Flash）で生成しました。")
+            st.caption(f"※ APIの混雑のため、代替モデル（{GEMINI_FALLBACK_LABEL}）で生成しました。")
+
+        if st.session_state.get("plan_warning"):
+            st.warning(st.session_state.plan_warning)
 
         st.markdown(st.session_state.training_plan)
 
@@ -1001,7 +1012,7 @@ def render_result_page(df_vdot, df_pace, api_key):
         md_content = st.session_state.training_plan
         if st.session_state.get("plan_used_fallback"):
             # 注記はダウンロード内容の先頭に付ける（計画本文そのものには混ぜない）
-            md_content = ("> ※ APIの混雑のため、代替モデル（Gemini 3 Flash）で生成しました。\n\n"
+            md_content = (f"> ※ APIの混雑のため、代替モデル（{GEMINI_FALLBACK_LABEL}）で生成しました。\n\n"
                           + md_content)
         md_bytes = create_md_download(md_content)
         # ファイル名に使えない文字・空白をアンダースコアに置換

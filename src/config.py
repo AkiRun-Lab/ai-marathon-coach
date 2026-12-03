@@ -84,6 +84,8 @@ PLAN_TIMEOUT_SEC = 600
 # 重要: メイン（GEMINI_DEFAULT_MODEL）と同一モデルにしてはならない（503を返したモデルへ退避することになる）
 GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
 FALLBACK_MAX_ATTEMPTS = 2
+# 代替モデルの表示名（画面・ダウンロードの注記用。GEMINI_FALLBACK_MODEL と同時に更新する）
+GEMINI_FALLBACK_LABEL = "Gemini 3.6 Flash"
 
 # Generation Config
 # 注: temperature / top_p / top_k は全 Gemini 3.x モデルで非推奨となり削除（公式: デフォルト設定が最適化済み）

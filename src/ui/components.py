@@ -353,7 +353,7 @@ def render_weekly_load_chart(stats) -> bool:
         .properties(height=320)
     )
 
-    st.altair_chart(chart, width="stretch")
+    st.altair_chart(chart, use_container_width=True)
 
     total_km_values = []
     peak_week = None
@@ -555,7 +555,7 @@ def render_phase_table(current_vdot: float, target_vdot: float, training_weeks: 
             <td style="padding: 8px;">フェーズ4（調整期）</td>
             <td style="padding: 8px;">第{weeks_per_phase*3+1}〜{training_weeks}週</td>
             <td style="padding: 8px;">{phase_vdots[3]}</td>
-            <td style="padding: 8px;">テーパリング・最終調整</td>
+            <td style="padding: 8px;">レース特異的な仕上げ（テーパリングは最後の2週間）</td>
         </tr>
     </table>
 </div>
