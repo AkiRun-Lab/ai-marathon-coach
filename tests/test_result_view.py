@@ -87,3 +87,26 @@ def test_download():
 def test_amazon_ctas(h):
     assert "https://www.amazon.co.jp/shop/yancearmstron" in h
     assert 'rel="noopener noreferrer sponsored"' in h and pv.AFFILIATE_NOTE in h
+
+
+def _weeks(*days):
+    return rv.build_weeks({"weekly_schedules": [{"days": list(days)}]}, 12, "2027-03-28")
+
+
+def test_shoe_split_excludes_race_other_and_rest():
+    w = _weeks(day(date="03/22", distance="20km"), day(date="03/23", menu="T 閾値走", pace="T 4:35/km", distance="10km"),
+               day(date="03/24", menu="休養", pace="", distance=""), day(date="03/25", menu="筋トレ", pace="", distance="5km"),
+               day(date="03/28", menu="本番レース", pace="M 4:44/km", distance="42.2km"))
+    assert rv.shoe_split(w) == {"easy_km": "20", "fast_km": "10", "easy_pct": 67, "fast_pct": 33}
+
+
+@pytest.mark.parametrize("weeks", [None, [], _weeks(day(date="03/22"))])
+def test_shoe_split_none_when_one_side_missing(weeks):
+    assert rv.shoe_split(weeks) is None
+
+
+def test_shoe_pair_html():
+    h = pv.shoe_pair_html("<x>", {"easy_km": "580", "fast_km": "361", "easy_pct": 62, "fast_pct": 38}, "race")
+    assert "\n" not in h and "&lt;x&gt;" in h and pv.AFFILIATE_NOTE in h
+    assert h.count('rel="noopener noreferrer sponsored"') == 2 and "回" not in h
+    assert h.index('amc-shoe on') > h.index("デイリートレーナー")  # 強調はレースシューズ側

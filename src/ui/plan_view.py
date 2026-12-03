@@ -7,7 +7,7 @@
 import html
 import re
 
-from ..config import AMAZON_STORE_URL
+from ..config import AMAZON_DAILY_TRAINER_LIST_URL, AMAZON_RACE_SHOES_LIST_URL, AMAZON_STORE_URL
 from ..result_view import PHASE_NAMES, PHASE_PURPOSES, km_text, phase_index, phase_ranges
 
 COLORS = {"E": "#3987e5", "M": "#199e70", "T": "#c98500", "I": "#9085e9", "R": "#e66767", "other": "#94a3b8"}
@@ -121,12 +121,32 @@ def _cta(title, desc, url, label, note="", top="", own=False):
     n = f'<div class="amc-label">{note}</div>' if note else ""
     k = f'<div class="amc-label">{_e(top)}</div>' if top else ""
     return (f'<div class="amc-card{" own" if own else " cta"}"><div class="amc-row"><div class="txt">{k}<div class="t">{_e(title)}</div>'
-            f'<div class="s">{_e(desc)}</div>{n}</div><a class="amc-btn{" alt" if own else ""}" href="{_e(url)}" target="_blank" rel="{rel}">{_e(label)}</a></div></div>')
+            f'<div class="s">{_e(desc)}</div>{n}</div><a class="amc-btn {"alt" if own else "gold"}" href="{_e(url)}" target="_blank" rel="{rel}">{_e(label)}</a></div></div>')
 
 
 def shoe_cta_html(c):
     return _cta(c["title"], c["sub"], c["url"], "👟 おすすめシューズ一覧（Amazon）を見る ›",
                 "ウェア・補給などの愛用ギア一覧も同じページにあります<br>" + AFFILIATE_NOTE, c["data_line"])
+
+
+def shoe_pair_html(data_line, split, emphasis):
+    """計画の距離から2足の役割を示すCTA。emphasis: "daily" / "race"（強調する側）"""
+    sides = [
+        ("daily", ["E"], "Eペースだけの日", split["easy_km"], split["easy_pct"],
+         "脚を守るデイリートレーナー", AMAZON_DAILY_TRAINER_LIST_URL, "デイリートレーナー"),
+        ("race", ["M", "T", "I", "R"], "速い練習を含む日", split["fast_km"], split["fast_pct"],
+         "ペースを支えるレースシューズ", AMAZON_RACE_SHOES_LIST_URL, "レースシューズ"),
+    ]
+    cells = "".join(
+        f'<div class="amc-shoe{" on" if key == emphasis else ""}"><div class="hd">{"".join(tag_html(k) for k in kinds)}<span>{label}</span></div>'
+        f'<div class="v">{_e(km)}<small>km</small><span>{pct}%</span></div>'
+        f'<div class="bar"><i style="width:{pct}%;background:{COLORS[kinds[0]] if key == "daily" else COLORS["T"]}"></i></div>'
+        f'<div class="role">{role}</div>'
+        f'<a class="amc-btn gold{"" if key == emphasis else " line"}" href="{_e(url)}" target="_blank" rel="noopener noreferrer sponsored" '
+        f'aria-label="{shoe}の一覧をAmazonで見る">Amazonで一覧を見る ›</a></div>'
+        for key, kinds, label, km, pct, role, url, shoe in sides)
+    return (f'<div class="amc-card cta"><div class="amc-label">{_e(data_line)}</div><div class="amc-race">この計画を走り切る2足</div>'
+            f'<div class="amc-shoes">{cells}</div><div class="amc-label">{AFFILIATE_NOTE}</div></div>')
 
 
 def gear_cta_html():
@@ -153,7 +173,7 @@ def phase_end_cta_html(phase):
 def waiting_cta_html():
     return (f'<div class="amc-card"><div class="amc-h2">計画ができるまで、ギア選びをチェックしませんか？</div><div class="amc-wait">'
             f'<a class="amc-btn alt" href="{GEAR_GUIDE_URL}" target="_blank" rel="noopener noreferrer">マラソンおすすめギア総まとめ ›</a>'
-            f'<a class="amc-btn" href="{AMAZON_STORE_URL}" target="_blank" rel="noopener noreferrer sponsored">愛用ギア一覧（Amazon）を見る ›</a></div>'
+            f'<a class="amc-btn gold" href="{AMAZON_STORE_URL}" target="_blank" rel="noopener noreferrer sponsored">愛用ギア一覧（Amazon）を見る ›</a></div>'
             f'<div class="amc-label">{AFFILIATE_NOTE}</div></div>')
 
 

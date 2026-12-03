@@ -19,7 +19,7 @@ sys.path.insert(0, APP_DIR)
 
 import src.ai  # noqa: E402
 from src.config import (  # noqa: E402
-    AMAZON_STORE_URL, GEMINI_FALLBACK_LABEL, GEMINI_FALLBACK_MODEL,
+    AMAZON_DAILY_TRAINER_LIST_URL, AMAZON_RACE_SHOES_LIST_URL, AMAZON_STORE_URL, GEMINI_FALLBACK_LABEL, GEMINI_FALLBACK_MODEL,
     SHOE_CTA_VARIANTS, SHOE_FINDER_URL, jst_now,
 )
 
@@ -129,9 +129,10 @@ def test_result_ctas(app):
     submit(app)
     text = md(app)
     stats = app.session_state.plan_stats
-    url = SHOE_CTA_VARIANTS[stats["cta_category"]]["url"]
-    tag = re.search(r'<a [^>]*href="' + re.escape(url) + r'"[^>]*>', text).group(0)
-    assert "sponsored" in tag and 'target="_blank"' in tag
+    assert stats["cta_category"] in SHOE_CTA_VARIANTS
+    for url in (AMAZON_DAILY_TRAINER_LIST_URL, AMAZON_RACE_SHOES_LIST_URL):
+        tag = re.search(r'<a [^>]*href="' + re.escape(url) + r'"[^>]*>', text).group(0)
+        assert "sponsored" in tag and 'target="_blank"' in tag
     assert "Amazonのアソシエイト" in text
     assert f"{SHOE_FINDER_URL}?vdot=" in text
     # フェーズ1・3終了後のCTA（計画本文）

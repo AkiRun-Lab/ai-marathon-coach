@@ -989,7 +989,7 @@ def render_plan(user_data, vdot_info, effective_target_vdot, training_weeks, sta
         file_name=filename, mime="text/markdown", use_container_width=True, key="amc_download")
 
     # 計画連動シューズCTA（集計が取れないときは従来の汎用ギアCTAにフォールバック）
-    if not render_shoe_cta(stats):
+    if not render_shoe_cta(stats, weeks):
         st.markdown(pv.gear_cta_html(), unsafe_allow_html=True)
 
     # シューマッチング診断ツールへの誘導（VDOTが取れない場合は非表示。アプリ本体は壊さない）

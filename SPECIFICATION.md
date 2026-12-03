@@ -164,7 +164,7 @@ ai-marathon-coach/
 python3 -m pytest tests/ -v
 ```
 
-全153件（ユニットテスト＋AppTestによるスモークテスト。Geminiは偽クライアントに差し替え）。
+全158件（ユニットテスト＋AppTestによるスモークテスト。Geminiは偽クライアントに差し替え）。
 
 ---
 

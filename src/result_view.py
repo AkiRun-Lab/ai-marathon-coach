@@ -69,7 +69,7 @@ def _is_race_day(date_text: str, race_md) -> bool:
 def build_weeks(plan, training_weeks: int, race_date=None) -> list:
     """計画dictを週カード用データにする。表示できる週がなければ空リスト。
 
-    戻り値の各要素: {no, phase, dates, total, days:[{date, kind, menu, distance, pace, advice, bar, race}]}
+    戻り値の各要素: {no, phase, dates, total, days:[{date, kind, menu, distance, pace, advice, km, bar, race}]}
     noは配列順（1始まり）。AIの week 値は型も連番も保証されないため使わない。
     """
     raw = plan.get("weekly_schedules") if isinstance(plan, dict) else None
@@ -96,7 +96,7 @@ def build_weeks(plan, training_weeks: int, race_date=None) -> list:
             })
         longest = max((d["km"] for d in days), default=0.0)
         for d in days:
-            km = d.pop("km")
+            km = d["km"]
             d["bar"] = 100.0 * km / longest if longest > 0 and d["kind"] != "rest" else 0.0
         weeks.append({"no": no, "phase": phase_index(no, training_weeks),
                       "dates": text(week.get("dates")), "total": text(week.get("total_distance")),
@@ -141,6 +141,28 @@ def load_summary(stats) -> Optional[dict]:
     peak_week, peak = max(rows, key=lambda r: r[1])
     return {"weeks": len(rows), "total": km_text(total), "avg": km_text(total / len(rows)),
             "peak_week": peak_week, "peak": km_text(peak)}
+
+
+def shoe_split(weeks) -> Optional[dict]:
+    """Eペースだけの日（E）と速い練習を含む日（M/T/I/R）の距離と割合
+
+    レース当日・「その他」・休養は含めない。日単位の分類のため「速いペースの距離」ではない。
+    どちらかが0kmなら2足の提案にならないためNone。
+    """
+    easy = fast = 0.0
+    for week in weeks or []:
+        for d in week["days"]:
+            if d["race"]:
+                continue
+            if d["kind"] == "E":
+                easy += d["km"]
+            elif d["kind"] in ("M", "T", "I", "R"):
+                fast += d["km"]
+    easy_km, fast_km = km_text(easy), km_text(fast)
+    if "0" in (easy_km, fast_km):
+        return None
+    pct = int(easy / (easy + fast) * 100 + 0.5)
+    return {"easy_km": easy_km, "fast_km": fast_km, "easy_pct": pct, "fast_pct": 100 - pct}
 
 
 def time_diff_text(current: str, target: str) -> str:

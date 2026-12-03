@@ -9,9 +9,9 @@ import pandas as pd
 import streamlit as st
 
 from ..config import APP_NAME, APP_VERSION, SHOE_CTA_VARIANTS, SHOE_FINDER_URL, jst_now
-from ..result_view import load_summary
+from ..result_view import load_summary, shoe_split
 from .input_view import footer_html, title_html
-from .plan_view import head_html, load_chart_html, shoe_cta_html, shoe_finder_html
+from .plan_view import head_html, load_chart_html, shoe_cta_html, shoe_finder_html, shoe_pair_html
 
 
 # 週間負荷グラフの強度種別（積み上げ順）と色
@@ -78,11 +78,12 @@ def build_shoe_cta_content(stats) -> Optional[dict]:
     }
 
 
-def render_shoe_cta(stats) -> bool:
+def render_shoe_cta(stats, weeks=None) -> bool:
     """計画連動シューズ提案CTAカードを表示する
 
     Args:
         stats: st.session_state.plan_stats の内容（build_shoe_cta_content参照）
+        weeks: result_view.build_weeks() の戻り値（2足の距離の集計用）
 
     Returns:
         描画できた場合True。stats不正で描画できない場合はFalse（呼び出し側は汎用CTAにフォールバックする）
@@ -91,7 +92,14 @@ def render_shoe_cta(stats) -> bool:
     if content is None:
         return False
 
-    st.markdown(shoe_cta_html(content), unsafe_allow_html=True)
+    # 2足の距離が両方取れれば役割別の2択、取れなければ従来の1択カード
+    split = shoe_split(weeks)
+    if split:
+        emphasis = "race" if stats["cta_category"] == "point_heavy" else "daily"
+        card = shoe_pair_html(content["data_line"], split, emphasis)
+    else:
+        card = shoe_cta_html(content)
+    st.markdown(card, unsafe_allow_html=True)
     return True
 
 
