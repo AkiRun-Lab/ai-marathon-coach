@@ -994,7 +994,7 @@ def render_plan(user_data, vdot_info, effective_target_vdot, training_weeks, sta
 
     # シューマッチング診断ツールへの誘導（VDOTが取れない場合は非表示。アプリ本体は壊さない）
     try:
-        render_shoe_finder_cta(vdot_info.get("vdot") if isinstance(vdot_info, dict) else None)
+        render_shoe_finder_cta(vdot_info.get("vdot") if isinstance(vdot_info, dict) else None, df_pace)
     except Exception:
         pass
 

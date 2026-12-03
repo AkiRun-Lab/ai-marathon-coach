@@ -10,6 +10,7 @@ import re
 import sys
 from datetime import timedelta
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.testing.v1.element_tree import ElementTree
@@ -134,7 +135,12 @@ def test_result_ctas(app):
         tag = re.search(r'<a [^>]*href="' + re.escape(url) + r'"[^>]*>', text).group(0)
         assert "sponsored" in tag and 'target="_blank"' in tag
     assert "Amazonのアソシエイト" in text
-    assert f"{SHOE_FINDER_URL}?vdot=" in text
+    # シューズ診断CTA：リンクの整数VDOTでCSVを引いた値（診断ページと同じ）が並ぶ
+    vdot = int(re.search(re.escape(SHOE_FINDER_URL) + r"\?vdot=(\d+)", text).group(1))
+    p = pd.read_csv(os.path.join(APP_DIR, "data", "vdot_pace.csv")).rename(columns=str.strip).set_index("VDot").loc[vdot]
+    for fast, slow in (("T", "M"), ("R", "I"), ("E_max", "E_min")):
+        assert f"{p[fast]}–{p[slow]}" in text
+    assert f"VDOT {vdot} の練習ペースで診断" in text
     # フェーズ1・3終了後のCTA（計画本文）
     assert app.session_state.training_plan.count(AMAZON_STORE_URL) == 2
 

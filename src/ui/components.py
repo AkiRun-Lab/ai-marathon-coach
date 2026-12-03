@@ -10,8 +10,9 @@ import streamlit as st
 
 from ..config import APP_NAME, APP_VERSION, SHOE_CTA_VARIANTS, SHOE_FINDER_URL, jst_now
 from ..result_view import load_summary, shoe_split
+from ..vdot import calculate_training_paces
 from .input_view import footer_html, title_html
-from .plan_view import head_html, load_chart_html, shoe_cta_html, shoe_finder_html, shoe_pair_html
+from .plan_view import head_html, load_chart_html, shoe_cta_html, shoe_finder_html, shoe_finder_paces_html, shoe_pair_html
 
 
 # 週間負荷グラフの強度種別（積み上げ順）と色
@@ -132,11 +133,12 @@ def build_shoe_finder_url(vdot) -> Optional[str]:
     return f"{SHOE_FINDER_URL}?vdot={vdot_int}"
 
 
-def render_shoe_finder_cta(vdot) -> bool:
+def render_shoe_finder_cta(vdot, df_pace=None) -> bool:
     """シューマッチング診断ツールへの誘導CTAカードを表示する
 
     Args:
         vdot: st.session_state.calculated_vdot["vdot"] の値
+        df_pace: VDOT別ペース表（練習ペースの表示用。取れない場合は説明文だけのカードにする）
 
     Returns:
         描画できた場合True。vdotが不正で描画できない場合はFalse（何も表示しない）
@@ -145,7 +147,14 @@ def render_shoe_finder_cta(vdot) -> bool:
     if url is None:
         return False
 
-    st.markdown(shoe_finder_html(url), unsafe_allow_html=True)
+    card = shoe_finder_html(url)
+    try:
+        # 診断ページと数字を一致させるため、リンクに渡す整数VDOTで引く
+        vdot_int = int(url.rsplit("=", 1)[1])
+        card = shoe_finder_paces_html(url, vdot_int, calculate_training_paces(df_pace, vdot_int)["paces"])
+    except Exception:
+        pass
+    st.markdown(card, unsafe_allow_html=True)
     return True
 
 

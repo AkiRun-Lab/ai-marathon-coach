@@ -161,6 +161,22 @@ def shoe_finder_html(url):
                 url, "👟 シューズ診断を開く ›", own=True)
 
 
+def shoe_finder_paces_html(url, vdot, paces):
+    """練習ペース3分類を見せるシューズ診断CTA。paces: 整数VDOTのペース（診断ページと同じ値・同じ分類）"""
+    def span(fast, slow):
+        a, b = paces[fast]["display"], paces[slow]["display"]
+        return a if a == b else f"{a}–{b}"
+    cells = "".join(
+        f'<div class="amc-shoe"><div class="hd">{"".join(tag_html(k) for k in kinds)}<span>{label}</span></div>'
+        f'<div class="v pace">{_e(span(fast, slow))}<small>/km</small></div></div>'
+        for kinds, label, fast, slow in (("MT", "レース・テンポ走", "T", "M"), ("IR", "スピード練", "R", "I"),
+                                         ("E", "ジョグ・ロング走", "E_max", "E_min")))
+    return (f'<div class="amc-card own"><div class="amc-label">VDOT {_e(vdot)} の練習ペースで診断</div>'
+            f'<div class="amc-race">あなたのペースに合うモデルは？</div><div class="amc-shoes three">{cells}</div>'
+            f'<a class="amc-btn alt wide" href="{_e(url)}" target="_blank" rel="noopener noreferrer">👟 このペースに合うモデルを見る ›</a>'
+            f'<div class="amc-label center">入力不要 ・ VDOTは引き継がれます</div></div>')
+
+
 def phase_end_cta_html(phase):
     """フェーズ1・3の最終週に出すCTA（文言は計画Markdown内のCTAと同じ）"""
     if phase == 0:

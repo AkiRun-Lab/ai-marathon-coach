@@ -155,3 +155,30 @@ class TestBuildShoeFinderUrl:
     def test_at_boundaries(self):
         assert build_shoe_finder_url(30) == f"{SHOE_FINDER_URL}?vdot=30"
         assert build_shoe_finder_url(85) == f"{SHOE_FINDER_URL}?vdot=85"
+
+
+class TestShoeFinderCta:
+    """シューズ診断CTAの描画"""
+
+    def render(self, monkeypatch, *args):
+        from src.ui import components
+        out = []
+        monkeypatch.setattr(components.st, "markdown", lambda body, **k: out.append(body))
+        return components.render_shoe_finder_cta(*args), "".join(out)
+
+    def test_without_paces_falls_back_to_text_card(self, monkeypatch):
+        ok, text = self.render(monkeypatch, 45, None)
+        assert ok and f"{SHOE_FINDER_URL}?vdot=45" in text and "シューズ診断を開く" in text
+
+    def test_all_integer_vdots_match_csv(self, monkeypatch):
+        from src.data_loader import load_csv_data
+        df = load_csv_data()[1]
+        for _, row in df.rename(columns=str.strip).iterrows():
+            ok, text = self.render(monkeypatch, int(row["VDot"]), df)
+            assert ok and f"VDOT {row['VDot']} の練習ペースで診断" in text
+            for fast, slow in (("T", "M"), ("R", "I"), ("E_max", "E_min")):
+                want = row[fast] if row[fast] == row[slow] else f"{row[fast]}–{row[slow]}"
+                assert want in text
+
+    def test_invalid_vdot_renders_nothing(self, monkeypatch):
+        assert self.render(monkeypatch, None, None) == (False, "")

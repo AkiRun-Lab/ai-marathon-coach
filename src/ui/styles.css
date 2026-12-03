@@ -144,6 +144,11 @@ a.amc-btn.gold.line:hover{background:#2A2416}
 .amc-shoe .bar{height:10px;border-radius:5px;background:#0B0F17}
 .amc-shoe .bar i{display:block;height:10px;border-radius:5px}
 .amc-shoe .role{font-size:16px;font-weight:700;margin-bottom:auto}
+.amc-shoes.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.amc-shoe .v.pace{font-size:30px;flex-wrap:wrap}
+.amc-shoe .v.pace small{font-size:16px}
+a.amc-btn.wide{display:flex;width:100%}
+.amc-label.center{text-align:center;margin-top:10px}
 a.amc-btn.alt{background:#5BC0DE}
 a.amc-btn.alt:hover{background:#8AD6EC}
 .amc-prog .track{height:10px;border-radius:5px;background:#0B0F17;margin-bottom:12px}
@@ -188,7 +193,7 @@ a.amc-btn.alt:hover{background:#8AD6EC}
 .amc-day.rest .bar,.amc-day.rest .pc:empty,.amc-day.rest .km:empty{display:none}
 .amc-pk .nm{display:none}
 .amc-pace{min-width:420px}
-.amc-shoes{grid-template-columns:1fr}
+.amc-shoes,.amc-shoes.three{grid-template-columns:1fr}
 .amc-shoe a.amc-btn,.amc-row a.amc-btn,.amc-wait a.amc-btn{width:100%}
 .st-key-amc-tl{grid-template-columns:1fr}
 [class*="st-key-amc-tl-p"]{display:grid !important;grid-template-columns:84px minmax(0,1fr);align-items:start}
