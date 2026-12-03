@@ -7,6 +7,7 @@
 
 import html
 import streamlit as st
+import streamlit.components.v1 as components
 import time
 import threading
 from datetime import datetime, timedelta
@@ -74,6 +75,8 @@ def init_session_state():
         "plan_warning": None,
         # 結果画面で選択中の週（計画の配列順・1始まり）
         "selected_week": None,
+        # 次の結果画面の描画で先頭へスクロールするか（送信直後・生成完了直後のみ）
+        "scroll_to_top": False,
         "data_loaded": False,
         "training_weeks": 12,
         "start_date": None,
@@ -362,12 +365,13 @@ def render_input_form(df_vdot, df_pace):
         df_vdot, "フルマラソン", target_h * 3600 + target_m * 60 + target_s)["vdot"]
     max_diff = get_max_vdot_diff(current_vdot, training_weeks) if current_vdot else None
     vdot_slot.markdown(iv.vdot_preview_html(current_vdot, target_vdot, max_diff), unsafe_allow_html=True)
+    notice_slot = st.empty()
     if target_vdot:
         notice = iv.requirement_html(
             validate_training_conditions(target_vdot, weekly_distance, training_days, point_training_days),
             weekly_distance, training_days, point_training_days)
         if notice:
-            st.markdown(notice, unsafe_allow_html=True)
+            notice_slot.markdown(notice, unsafe_allow_html=True)
 
     # AIモデル選択（開発者オプション: URLに ?dev=1 を指定した場合のみ表示）
     selected_model = GEMINI_DEFAULT_MODEL
@@ -551,6 +555,7 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
     st.session_state.progress_state = None
     st.session_state.plan_used_fallback = False
     st.session_state.form_submitted = True
+    st.session_state.scroll_to_top = True
     st.rerun()
 
 
@@ -564,6 +569,8 @@ def render_result_page(df_vdot, df_pace, api_key):
     training_weeks = st.session_state.training_weeks
     start_date = st.session_state.start_date
     
+    _scroll_to_top_once()
+
     # ユーザー入力情報の表示
     with st.expander("📝 入力内容を確認", expanded=False):
         col1, col2 = st.columns(2)
@@ -762,6 +769,7 @@ def render_result_page(df_vdot, df_pace, api_key):
 
         # 完了・エラーが確定したら、待機画面を残さないよう描き直す
         if st.session_state.generation_state in ("done", "error"):
+            st.session_state.scroll_to_top = True
             st.rerun()
 
     # 生成エラーの表示と再生成ボタン（rerunによる自動再実行はしない）
@@ -782,6 +790,27 @@ def render_result_page(df_vdot, df_pace, api_key):
         st.code(vdot_info.get("calculation_log", "計算ログなし"))
         if pace_info and pace_info.get("calculation_log"):
             st.code(pace_info.get("calculation_log", ""))
+
+
+def _scroll_to_top_once():
+    """入力画面のスクロール位置が残り、結果が途中から表示されるのを防ぐ（失敗しても表示には影響しない）"""
+    # 要素の位置がずれると後続が作り直されスクロールが動くため、入れ物は毎回置く
+    with st.container(key="amc-scroll"):
+        slot = st.empty()
+    if not st.session_state.get("scroll_to_top"):
+        return
+    st.session_state.scroll_to_top = False
+    with slot:
+        # 同じ内容のままだと再実行されないため、時刻を入れて毎回別の内容にする
+        components.html(
+            f"<!-- {time.time()} -->"
+            """<script>
+            const go = () => { try {
+              const main = window.parent.document.querySelector('[data-testid="stMain"]');
+              if (main) main.scrollTo(0, 0);
+            } catch (e) {} };
+            go(); setTimeout(go, 200); setTimeout(go, 700);
+            </script>""", height=0)
 
 
 def render_hero(user_data, vdot_info, effective_target_vdot, training_weeks, start_date, is_intermediate):
@@ -901,9 +930,11 @@ def render_week_browser(weeks, training_weeks, start_date):
             st.button(f"第{next_no}週 ▶" if next_no else "▶", key="amc_next", disabled=next_no is None,
                       on_click=_select_week, args=(next_no,))
         st.markdown(pv.week_html(week), unsafe_allow_html=True)
-    # フェーズ1・3の最終週にギアCTA（計画Markdown内のCTAと同じ位置）
+    # フェーズ1・3の最終週にギアCTA（計画Markdown内のCTAと同じ位置）。
+    # 後続の要素位置がずれないよう、入れ物は毎回置く
+    cta_slot = st.empty()
     if phase in (0, 2) and no == rv.phase_ranges(training_weeks)[phase][1]:
-        st.markdown(pv.phase_end_cta_html(phase), unsafe_allow_html=True)
+        cta_slot.markdown(pv.phase_end_cta_html(phase), unsafe_allow_html=True)
     return no
 
 

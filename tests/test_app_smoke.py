@@ -276,3 +276,9 @@ def test_live_preview(app):
 def test_footer_links(app):
     app.run()
     assert "https://akirun.net/ai-marathon-coach-guide/" in md(app) and 'href="https://akirun.net/"' in md(app)
+
+
+def test_scroll_to_top_only_once(app):
+    submit(app)
+    assert app.session_state.scroll_to_top is False
+    assert not app.exception
