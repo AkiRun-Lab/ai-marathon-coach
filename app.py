@@ -570,6 +570,9 @@ def render_result_page(df_vdot, df_pace, api_key):
     start_date = st.session_state.start_date
     
     _scroll_to_top_once()
+    # 進捗カードは画面の先頭に出す（スマホでは目標カードやお知らせの下だと画面外になるため）。
+    # 後続の要素位置がずれないよう、入れ物は毎回置く
+    progress_slot = st.empty()
 
     # ユーザー入力情報の表示
     with st.expander("📝 入力内容を確認", expanded=False):
@@ -633,8 +636,7 @@ def render_result_page(df_vdot, df_pace, api_key):
     if not st.session_state.training_plan and gen_state != "error":
         st.toast("🏃 トレーニング計画を作成中です。1〜2分お待ちください...", icon="🏃")
         
-        # 進捗カードを先頭に置き、待ち時間に読めるコンテンツを続ける
-        progress_slot = st.empty()
+        # 待ち時間に読めるコンテンツ（進捗カードは画面の先頭のprogress_slot）
         render_phase_paces(vdot_info, effective_target_vdot, training_weeks, df_pace)
         st.markdown(pv.waiting_cta_html(), unsafe_allow_html=True)
 
@@ -778,6 +780,7 @@ def render_result_page(df_vdot, df_pace, api_key):
         if st.button("🔄 再生成する", key="amc_retry", use_container_width=True, type="primary"):
             st.session_state.generation_state = "pending"
             st.session_state.generation_error = None
+            st.session_state.scroll_to_top = True
             st.rerun()
 
     # トレーニング計画表示
@@ -808,7 +811,9 @@ def _scroll_to_top_once():
             const go = () => { try {
               const main = window.parent.document.querySelector('[data-testid="stMain"]');
               if (main) main.scrollTo(0, 0);
-            } catch (e) {} };
+            } catch (e) {}
+            // WordPressの埋め込みでは外側のページを動かせないため、合図だけ送る（受け側はdocs/wordpress-embed.html）
+            try { window.top.postMessage({type: 'amc:scroll-top'}, '*'); } catch (e) {} };
             go(); setTimeout(go, 200); setTimeout(go, 700);
             </script>""", height=0)
 

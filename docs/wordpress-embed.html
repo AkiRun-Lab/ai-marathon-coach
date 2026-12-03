@@ -151,4 +151,17 @@ document.addEventListener('DOMContentLoaded', function() {
         console.error('AMC Integration Error:', e);
     }
 });
+// アプリの「先頭へ戻す」合図で、埋め込みの先頭まで外側のページを動かす
+window.addEventListener('message', function(e) {
+    if (e.origin !== 'https://akirun-ai-marathon-coach.streamlit.app') return;
+    if (!e.data || e.data.type !== 'amc:scroll-top') return;
+    const iframe = document.querySelector('.amc-iframe');
+    if (!iframe) return;
+    const rect = iframe.getBoundingClientRect();
+    // 埋め込みが画面に映っていない（別の場所を読んでいる）ときは動かさない
+    if (rect.height === 0 || rect.bottom <= 0 || rect.top >= window.innerHeight) return;
+    // 先頭がすでに見えていれば動かさない
+    if (rect.top >= 0 && rect.top < window.innerHeight * 0.4) return;
+    window.scrollTo({ top: window.scrollY + rect.top - 80, behavior: 'instant' });
+});
 </script>
