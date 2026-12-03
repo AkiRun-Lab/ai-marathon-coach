@@ -813,6 +813,14 @@ def _scroll_to_top_once():
             </script>""", height=0)
 
 
+def _build_weeks(user_data, training_weeks):
+    """週カード用データ（AI出力の型は保証されないため、失敗時は空リスト＝従来のMarkdown表示）"""
+    try:
+        return rv.build_weeks(st.session_state.get("plan_data"), training_weeks, user_data.get("race_date"))
+    except Exception:
+        return []
+
+
 def render_hero(user_data, vdot_info, effective_target_vdot, training_weeks, start_date, is_intermediate):
     """目標タイムのヒーローカード（生成後は距離の指標も出す）"""
     goal = user_data.get("adjusted_marathon_time") if is_intermediate else user_data.get("target_time", "")
@@ -822,7 +830,7 @@ def render_hero(user_data, vdot_info, effective_target_vdot, training_weeks, sta
         sub += f"（最終目標 {user_data.get('target_time', '')}）"
     metrics = [("現在 → 目標VDOT", f"{vdot_info['vdot']} → {effective_target_vdot}"),
                ("計画期間", f"{training_weeks}週")]
-    summary = rv.load_summary(st.session_state.get("plan_stats"))
+    summary = rv.load_summary(st.session_state.get("plan_stats"), _build_weeks(user_data, training_weeks))
     if summary:
         metrics += [("週平均距離", f"{summary['avg']}km"), ("ピーク週", f"{summary['peak']}km")]
     race_dt = datetime.strptime(user_data["race_date"], "%Y-%m-%d")
@@ -949,17 +957,13 @@ def render_plan(user_data, vdot_info, effective_target_vdot, training_weeks, sta
     if st.session_state.get("plan_warning"):
         st.warning(st.session_state.plan_warning)
 
-    # カード表示（AI出力の型は保証されないため、失敗時は従来のMarkdown表示に切り替える）
-    try:
-        weeks = rv.build_weeks(plan, training_weeks, user_data.get("race_date"))
-    except Exception:
-        weeks = []
+    weeks = _build_weeks(user_data, training_weeks)
 
     if weeks:
         load_slot = st.container()
         selected = render_week_browser(weeks, training_weeks, start_date)
         with load_slot:
-            render_weekly_load_chart(stats, training_weeks, selected)
+            render_weekly_load_chart(stats, training_weeks, selected, weeks)
     else:
         st.markdown(plan_md)
 

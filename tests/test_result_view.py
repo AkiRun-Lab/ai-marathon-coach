@@ -75,6 +75,32 @@ def test_load_summary():
     assert rv.load_summary({"weekly_load": [{"week": 1, "total_km": None}]}) is None
 
 
+def _race_weeks():
+    plan = {"weekly_schedules": [
+        {"days": [{"date": "03/01 (月)", "menu": "Eジョグ", "distance": "62km"}]},
+        {"days": [{"date": "03/06 (土)", "menu": "Eジョグ", "distance": "21km"},
+                  {"date": "03/07 (日)", "menu": "レース", "distance": "42.195km"}]}]}
+    return rv.build_weeks(plan, 2, "2027-03-07")
+
+
+def test_load_summary_excludes_race_day():
+    stats = {"weekly_load": [{"week": 1, "total_km": 62}, {"week": 2, "total_km": 63.2}]}
+    assert rv.race_km(_race_weeks()) == 42.195
+    assert rv.load_summary(stats, _race_weeks()) == {
+        "weeks": 2, "total": "83", "avg": "42", "peak_week": 1, "peak": "62"}
+    assert rv.load_summary({"weekly_load": [{"week": 1, "total_km": 42}]}, _race_weeks()) is None
+
+
+def test_shoe_cta_average_matches_summary(monkeypatch):
+    from src.ui import components
+    out = []
+    monkeypatch.setattr(components.st, "markdown", lambda body, **k: out.append(body))
+    stats = {"weekly_load": [{"week": 1, "total_km": 62}, {"week": 2, "total_km": 63.2}],
+             "cta_category": "balanced", "avg_weekly_km": 62.6, "avg_point_sessions": 2}
+    assert components.render_shoe_cta(stats, _race_weeks())
+    assert "平均42km" in out[0] and stats["avg_weekly_km"] == 62.6
+
+
 def test_download():
     c, f = rv.build_download("本文", 'a/b c', False, "L", datetime(2026, 12, 3))
     assert (c, f) == ("本文", "training_plan_a_b_c_20261203.md")

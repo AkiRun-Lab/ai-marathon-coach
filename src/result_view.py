@@ -122,8 +122,17 @@ def current_week_no(start_date, today, num_weeks: int) -> Optional[int]:
     return n if 1 <= n <= num_weeks else None
 
 
-def load_summary(stats) -> Optional[dict]:
-    """{weeks, total, avg, peak_week, peak} （表示用文字列）。集計不能ならNone"""
+def race_km(weeks) -> float:
+    """レース当日の距離（練習量の集計から除くため）"""
+    return sum(d["km"] for w in weeks or [] for d in w["days"] if d["race"])
+
+
+def load_summary(stats, weeks=None) -> Optional[dict]:
+    """{weeks, total, avg, peak_week, peak} （表示用文字列）。集計不能ならNone
+
+    weeks（build_weeksの戻り値）があれば、最終週からレース当日の距離を除く。
+    含めるとレース週が「ピーク週」になってしまうため。
+    """
     load = stats.get("weekly_load") if isinstance(stats, dict) else None
     if not isinstance(load, list):
         return None
@@ -135,7 +144,10 @@ def load_summary(stats) -> Optional[dict]:
             rows.append((w.get("week"), float(w.get("total_km") or 0.0)))
         except (TypeError, ValueError):
             rows.append((w.get("week"), 0.0))
-    if not rows or max(km for _w, km in rows) <= 0:
+    if not rows:
+        return None
+    rows[-1] = (rows[-1][0], max(0.0, rows[-1][1] - race_km(weeks)))
+    if max(km for _w, km in rows) <= 0:
         return None
     total = sum(km for _w, km in rows)
     peak_week, peak = max(rows, key=lambda r: r[1])

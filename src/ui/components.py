@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from ..config import APP_NAME, APP_VERSION, SHOE_CTA_VARIANTS, SHOE_FINDER_URL, jst_now
-from ..result_view import load_summary, shoe_split
+from ..result_view import load_summary, race_km, shoe_split
 from ..vdot import calculate_training_paces
 from .input_view import footer_html, title_html
 from .plan_view import head_html, load_chart_html, shoe_cta_html, shoe_finder_html, shoe_finder_paces_html, shoe_pair_html
@@ -89,6 +89,10 @@ def render_shoe_cta(stats, weeks=None) -> bool:
     Returns:
         描画できた場合True。stats不正で描画できない場合はFalse（呼び出し側は汎用CTAにフォールバックする）
     """
+    # 週平均はヒーロー・グラフと同じ値（レース当日を除く）にそろえる
+    summary = load_summary(stats, weeks)
+    if summary:
+        stats = {**stats, "avg_weekly_km": summary["avg"]}
     content = build_shoe_cta_content(stats)
     if content is None:
         return False
@@ -208,19 +212,20 @@ def build_weekly_load_df(stats) -> Optional[pd.DataFrame]:
     return pd.DataFrame(rows)
 
 
-def render_weekly_load_chart(stats, training_weeks, selected_week) -> bool:
+def render_weekly_load_chart(stats, training_weeks, selected_week, weeks=None) -> bool:
     """週間負荷（強度種別ごとの走行距離）の積み上げ棒グラフを表示する
 
     Returns:
         描画できた場合True。statsが不正で描画できない場合はFalse
     """
     df = build_weekly_load_df(stats)
-    summary = load_summary(stats)
+    summary = load_summary(stats, weeks)
     if df is None or summary is None:
         return False
 
     note = (f"全{summary['weeks']}週 合計{summary['total']}km ・ 週平均{summary['avg']}km "
-            f"・ ピーク週は第{summary['peak_week']}週（{summary['peak']}km）")
+            f"・ ピーク週は第{summary['peak_week']}週（{summary['peak']}km）"
+            + ("※レース当日を除く" if race_km(weeks) else ""))
     with st.container(key="amc-card-load"):
         st.markdown(
             head_html("週間負荷の推移", note)

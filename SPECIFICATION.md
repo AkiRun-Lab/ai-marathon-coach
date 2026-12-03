@@ -5,7 +5,7 @@
 | 項目 | 内容 |
 |:-----|:-----|
 | アプリ名 | マラソントレーニング・プランナー |
-| バージョン | 1.14.0 |
+| バージョン | 1.14.1 |
 | 目的 | ジャック・ダニエルズ理論に基づくマラソントレーニング計画の自動生成 |
 | 技術スタック | Python, Streamlit 1.50系（固定）, Google Gemini 3 API |
 | 公開URL | https://akirun-ai-marathon-coach.streamlit.app/ |
@@ -164,7 +164,7 @@ ai-marathon-coach/
 python3 -m pytest tests/ -v
 ```
 
-全161件（ユニットテスト＋AppTestによるスモークテスト。Geminiは偽クライアントに差し替え）。
+全163件（ユニットテスト＋AppTestによるスモークテスト。Geminiは偽クライアントに差し替え）。
 
 ---
 
@@ -180,7 +180,7 @@ python3 -m streamlit run app.py
 
 ---
 
-*マラソントレーニング・プランナー v1.14.0*
+*マラソントレーニング・プランナー v1.14.1*
 
 ## 4. 外部連携機能 (New v1.4.0)
 
