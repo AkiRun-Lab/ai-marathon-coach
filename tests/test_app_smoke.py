@@ -12,6 +12,7 @@ from datetime import timedelta
 
 import pytest
 from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1.element_tree import ElementTree
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, APP_DIR)
@@ -74,6 +75,12 @@ def submit(at, weeks_ahead=20):
     by_label(at.text_input, "本番レース名").set_value("テストマラソン")
     by_label(at.date_input, "本番レース日").set_value(jst_now().date() + timedelta(weeks=weeks_ahead))
     by_label(at.button, "トレーニング計画を作成").click()
+    at.run()
+    assert not at.exception
+    # AppTestはスクリプト内のst.rerun()前の要素（入力フォーム・待機画面）を木に残すため、
+    # 空の木から描き直して実際の画面と同じ状態にする
+    at._tree = ElementTree()
+    at._tree._runner = at
     return at.run()
 
 
@@ -120,7 +127,6 @@ def test_generate_and_persist(app):
 
 def test_result_ctas(app):
     submit(app)
-    app.run()  # 待機画面のCTAを除いた結果画面で確認
     text = md(app)
     stats = app.session_state.plan_stats
     url = SHOE_CTA_VARIANTS[stats["cta_category"]]["url"]
@@ -176,3 +182,34 @@ def test_new_submission_resets_plan(app):
     submit(app)
     assert app.session_state.plan_data is None
     assert app.session_state.plan_warning is None
+
+
+def test_week_switch_and_phase_end_cta(app):
+    submit(app)
+    n = len(FakeClient.calls)
+    assert by_label(app.radio, "週").value == 1
+    assert "基礎構築期を終えたあなたへ" not in [m.value for m in app.markdown if "amc-card cta" in m.value][0]
+    last = app.session_state.training_weeks // 4
+    by_label(app.radio, "週").set_value(last).run()
+    assert any("amc-card cta" in m.value and "基礎構築期を終えたあなたへ" in m.value for m in app.markdown)
+    by_label(app.radio, "フェーズ").set_value(2).run()
+    by_label(app.radio, "週").set_value(last * 3).run()
+    assert any("amc-card cta" in m.value and "レース本番が近づいて" in m.value for m in app.markdown)
+    assert not app.exception and len(FakeClient.calls) == n
+
+
+def test_unusable_schedule_falls_back_to_markdown(app):
+    FakeClient.respond = staticmethod(lambda m, p: '{"plan": {"introduction": "導入文です"}}')
+    submit(app)
+    assert not app.exception
+    assert any("## はじめに" in m.value for m in app.markdown)
+    assert any("この計画を支えるギア" in m.value for m in app.markdown)  # 汎用CTA
+
+
+def test_intermediate_goal(app):
+    for k, v in {"best_h": "5", "target_h": "3", "target_m": "0"}.items():
+        app.query_params[k] = v
+    submit(app)
+    assert not app.exception
+    assert "今回の中間目標タイム" in md(app)
+    assert "中間目標タイム: " + app.session_state.user_data["adjusted_marathon_time"] in app.session_state.training_plan

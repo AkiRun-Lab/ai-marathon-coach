@@ -5,7 +5,7 @@
 バージョンは src/config.py の APP_VERSION を正とする
 """
 
-import re
+import html
 import streamlit as st
 import time
 import threading
@@ -18,23 +18,25 @@ from src.config import (
     get_max_output_tokens, jst_now,
     GEMINI_AVAILABLE_MODELS, GEMINI_DEFAULT_MODEL,
     GEMINI_FALLBACK_MODEL, GEMINI_FALLBACK_LABEL, FALLBACK_MAX_ATTEMPTS,
-    AMAZON_STORE_URL,
+    NUM_PHASES,
 )
 from src.data_loader import load_csv_data
 from src.vdot import (
     calculate_vdot_from_time,
     calculate_training_paces,
     calculate_marathon_time_from_vdot,
+    calculate_phase_vdots,
 )
 from src.ai import GeminiClient, create_training_prompt
 from src.ai.gemini_client import create_md_download
 from src.plan_stats import summarize_plan_stats
-from src.ui import load_css, render_vdot_display, render_phase_table
+from src.ui import load_css
+from src.ui import plan_view as pv
+from src import result_view as rv
 from src.ui.components import (
     render_header,
     render_footer,
     render_vdot_explanation,
-    render_warning_box,
     render_shoe_cta,
     render_shoe_finder_cta,
     render_weekly_load_chart,
@@ -553,7 +555,6 @@ def render_result_page(df_vdot, df_pace, api_key):
     vdot_info = st.session_state.calculated_vdot
     pace_info = st.session_state.training_paces
     target_vdot = st.session_state.target_vdot
-    paces = pace_info.get("paces", {}) if pace_info else {}
     vdot_diff = user_data.get("vdot_diff", 0)
     training_weeks = st.session_state.training_weeks
     start_date = st.session_state.start_date
@@ -593,105 +594,19 @@ def render_result_page(df_vdot, df_pace, api_key):
 {user_data.get('concerns', 'なし')}
             """)
     
-    # VDOT表示
-    render_vdot_display(
-        user_data.get('name', ''),
-        vdot_info,
-        target_vdot,
-        paces,
-        vdot_diff
-    )
-    
     # 調整済み目標VDOTの取得
     adjusted_target_vdot = user_data.get("adjusted_target_vdot")
     original_target_vdot = user_data.get("original_target_vdot")
     max_vdot_diff = user_data.get("max_vdot_diff", 3.0)
     effective_target_vdot = adjusted_target_vdot if adjusted_target_vdot else target_vdot['vdot']
-    
-    # トレーニング条件の警告と自動調整
-    training_validation = user_data.get("training_validation", {})
-    if training_validation and not training_validation.get('is_valid', True):
-        original_distance = user_data.get("original_weekly_distance", user_data.get("weekly_distance"))
-        original_days = user_data.get("original_training_days", user_data.get("training_days"))
-        original_point = user_data.get("original_point_training_days", user_data.get("point_training_days"))
-        
-        adjustments = []
-        if original_distance < training_validation['min_distance']:
-            adjustments.append(f"週間走行距離: {original_distance}km → <strong>{training_validation['min_distance']}km</strong>")
-        if original_days < training_validation['min_days']:
-            adjustments.append(f"練習日数: {original_days}日 → <strong>{training_validation['min_days']}日</strong>")
-        if original_point < training_validation['min_point']:
-            adjustments.append(f"ポイント練習: {original_point}回 → <strong>{training_validation['min_point']}回</strong>")
-        
-        adjustments_html = "".join([f"<li>{a}</li>" for a in adjustments])
-        st.markdown(f"""
-<div class="warning-box">
-    <h4>⚠️ トレーニング条件の自動調整</h4>
-    <p>目標タイム達成に必要な最低条件を満たしていないため、以下のように自動調整してトレーニング計画を生成します：</p>
-    <ul>
-        {adjustments_html}
-    </ul>
-    <p>入力された条件と異なりますが、目標達成に必要な練習量です。現在の条件で難しい場合は、目標タイムの見直しをご検討ください。</p>
-</div>
-        """, unsafe_allow_html=True)
-    
-    # VDOT差チェックと警告/確認
-    if vdot_diff > max_vdot_diff and adjusted_target_vdot:
-        adjusted_marathon_time = calculate_marathon_time_from_vdot(df_vdot, adjusted_target_vdot)
-        # user_dataに中間目標マラソンタイムを保存（Markdown変換で使用）
-        user_data['adjusted_marathon_time'] = adjusted_marathon_time
-        st.markdown(f"""
-<div class="warning-box">
-    <h4>⚠️ 目標タイムについての重要なお知らせ</h4>
-    <p>現在のVDOT（{vdot_info['vdot']}）と入力された目標VDOT（{original_target_vdot}）の差が<strong>{vdot_diff}</strong>あります。</p>
-    <p>現在の走力レベルでは、VDOT差<strong>{max_vdot_diff}</strong>までが1サイクルで達成可能な目安です。</p>
-    <h4>📊 今回のトレーニング計画について</h4>
-    <p>そこで、今回のトレーニング計画では<strong>中間目標</strong>を設定します：</p>
-    <ul>
-        <li><strong>中間目標VDOT:</strong> {adjusted_target_vdot}（VDOT差 {max_vdot_diff}）</li>
-        <li><strong>中間目標マラソンタイム:</strong> {adjusted_marathon_time}</li>
-    </ul>
-    <p>この中間目標を達成した後、次のトレーニングサイクルで最終目標（VDOT {original_target_vdot} / {user_data.get('target_time', '')}）を目指すことをお勧めします。</p>
-    <p><strong>段階的なアプローチ</strong>により、怪我のリスクを減らし、着実にタイムを縮めていくことができます。</p>
-</div>
-        """, unsafe_allow_html=True)
-    else:
-        # 目標設定が適切な場合
-        st.markdown(f"""
-<div class="success-box">
-    <h4>✅ 目標設定は適切です</h4>
-    <p>VDOT差 <strong>{vdot_diff}</strong> は、{training_weeks}週間のトレーニングで十分達成可能な範囲です。</p>
-</div>
-        """, unsafe_allow_html=True)
-    
-    # トレーニング期間の警告（12週未満の場合のみ）
-    today = jst_now()
-    days_until_race = (datetime.strptime(user_data.get("race_date", ""), "%Y-%m-%d") - today).days
-    weeks_until_race = days_until_race // 7
-    
-    if weeks_until_race < MIN_TRAINING_WEEKS:
-        st.markdown(f"""
-<div class="warning-box">
-    <h4>📅 トレーニング期間について</h4>
-    <p>レース日までの期間が<strong>{weeks_until_race}週間</strong>と、推奨される最低{MIN_TRAINING_WEEKS}週間に満たないため、{MIN_TRAINING_WEEKS}週間のトレーニング計画を生成しました。</p>
-    <p>計画上の開始日は<strong>{start_date.strftime('%Y/%m/%d')}（過去の日付）</strong>になっています。</p>
-    <p>実際には<strong>本日から計画を参考に</strong>して、残りの{weeks_until_race}週間でできる限りのトレーニングを行ってください。過去の週のメニューは飛ばして、現在の週から始めてください。</p>
-</div>
-        """, unsafe_allow_html=True)
+    is_intermediate = bool(vdot_diff > max_vdot_diff and adjusted_target_vdot)
+    if is_intermediate:
+        # user_dataに中間目標マラソンタイムを保存（Markdown変換で使用するため、生成より前に行う）
+        user_data['adjusted_marathon_time'] = calculate_marathon_time_from_vdot(df_vdot, adjusted_target_vdot)
 
-    
-    # VDOT解説
-    render_vdot_explanation()
-    
-    # 計算過程
-    with st.expander("📐 VDOT計算過程を確認"):
-        st.code(vdot_info.get("calculation_log", "計算ログなし"))
-        if pace_info and pace_info.get("calculation_log"):
-            st.code(pace_info.get("calculation_log", ""))
-    
-    # フェーズテーブル
-    render_phase_table(vdot_info['vdot'], effective_target_vdot, training_weeks)
-    
+    render_hero(user_data, vdot_info, effective_target_vdot, training_weeks, start_date, is_intermediate)
+    render_notices(user_data, vdot_info, vdot_diff, training_weeks, start_date, is_intermediate)
+
     # トレーニング計画生成
     # 状態機械: pending（未生成）→ running（生成中）→ done / error
     # - 自動再実行はしない（エラー時は「再生成する」ボタンからのみ再実行）
@@ -706,82 +621,11 @@ def render_result_page(df_vdot, df_pace, api_key):
     if not st.session_state.training_plan and gen_state != "error":
         st.toast("🏃 トレーニング計画を作成中です。1〜2分お待ちください...", icon="🏃")
         
-        # 待ち時間コンテンツ（スピナーの下に表示）
-        st.markdown(f"""
-<div style="
-    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-    border: 1px solid rgba(0, 229, 255, 0.2);
-    border-radius: 16px;
-    padding: 1.5rem;
-    margin: 1.5rem 0;
-">
-    <p style="color: #00E5FF; font-size: 1.15rem; font-weight: bold; margin-bottom: 1.1rem; text-align: center;">
-        👟 計画ができるまで、ギア選びをチェックしませんか？
-    </p>
-    <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: stretch;">
-        <a href="https://akirun.net/marathon-gear-recommend/" target="_blank" style="
-            flex: 1; min-width: 250px;
-            display: flex; flex-direction: column; justify-content: center;
-            background: rgba(255,255,255,0.06);
-            border: 1px solid rgba(0, 229, 255, 0.35);
-            border-radius: 14px;
-            padding: 1.3rem;
-            text-decoration: none;
-            text-align: center;
-            transition: transform .15s ease, background .2s;
-        ">
-            <p style="font-size: 1.8rem; margin: 0 0 0.4rem;">📖</p>
-            <p style="color: #00E5FF; font-size: 1.05rem; font-weight: 800; margin: 0 0 0.4rem;">
-                マラソンおすすめギア総まとめ
-            </p>
-            <p style="color: #94A3B8; font-size: 0.82rem; margin: 0 0 0.9rem;">
-                シューズ・ウェア・補給を科学的根拠で厳選
-            </p>
-            <span style="
-                display: inline-block; align-self: center;
-                background: rgba(0, 229, 255, 0.15);
-                color: #00E5FF;
-                padding: 0.5rem 1.3rem;
-                border-radius: 8px;
-                border: 1px solid #00E5FF;
-                font-weight: bold; font-size: 0.9rem;
-            ">ガイドを読む →</span>
-        </a>
-        <a href="{AMAZON_STORE_URL}" target="_blank" rel="noopener noreferrer sponsored" style="
-            flex: 1; min-width: 250px;
-            display: flex; flex-direction: column; justify-content: center;
-            background: linear-gradient(135deg, #F4C66B 0%, #E0A23D 100%);
-            border-radius: 14px;
-            padding: 1.3rem;
-            text-decoration: none;
-            text-align: center;
-            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
-            transition: transform .15s ease, filter .15s ease;
-        ">
-            <p style="font-size: 1.8rem; margin: 0 0 0.4rem;">🛒</p>
-            <p style="color: #1F3A6B; font-size: 1.05rem; font-weight: 800; margin: 0 0 0.4rem;">
-                愛用ギア一覧（Amazon）
-            </p>
-            <p style="color: #4a3b14; font-size: 0.82rem; margin: 0 0 0.9rem;">
-                私が実際に使っているシューズ・ギアを用途別に
-            </p>
-            <span style="
-                display: inline-block; align-self: center;
-                background: #1F3A6B;
-                color: #ffffff;
-                padding: 0.55rem 1.5rem;
-                border-radius: 9px;
-                font-weight: 800; font-size: 0.95rem;
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-            ">Amazonで見る ›</span>
-        </a>
-    </div>
-    <p style="color: #5a5a6a; font-size: 0.68rem; margin: 0.9rem 0 0; text-align: center;">
-        ※ Amazonのアソシエイトとして適格販売により収入を得ています
-    </p>
-</div>
-        """, unsafe_allow_html=True)
-        
+        # 進捗カードを先頭に置き、待ち時間に読めるコンテンツを続ける
+        progress_slot = st.empty()
+        render_phase_paces(vdot_info, effective_target_vdot, training_weeks, df_pace)
+        st.markdown(pv.waiting_cta_html(), unsafe_allow_html=True)
+
         if gen_state == "pending":
             # 生成開始: スレッドと結果コンテナをsession_stateに保持してから起動する
             try:
@@ -822,7 +666,6 @@ def render_result_page(df_vdot, df_pace, api_key):
         # 進捗表示と結果回収（生成中のrerun後もここで同じスレッドに再接続する）
         thread = st.session_state.get("generation_thread")
         if thread is not None:
-            progress_bar = st.progress(0.0, text="トレーニング計画の作成を開始しています...")
             ESTIMATED_SECONDS = 90
             # watchdog: 単発のAPIハングはクライアント側のPLAN_TIMEOUT_SEC（600秒）で即断念する
             # 設計のため、リトライ・バックオフ分の余裕をみて700秒で進捗ループ自体を打ち切る
@@ -849,13 +692,13 @@ def render_result_page(df_vdot, df_pace, api_key):
                     )
                 else:
                     msg = f"トレーニング計画を作成中... {minutes}分{seconds:02d}秒経過（目安 1〜2分）"
-                progress_bar.progress(progress, text=msg)
+                progress_slot.markdown(
+                    pv.progress_html(training_weeks, elapsed, progress, msg), unsafe_allow_html=True)
                 time.sleep(0.5)
 
             if timed_out:
                 # watchdog発火: スレッドはdaemonのため放置してよい。
                 # 状態機械の保持物をクリアして error へ遷移する（通常のエラー処理と同じ流儀）
-                progress_bar.empty()
                 st.session_state.generation_thread = None
                 st.session_state.api_result = None
                 st.session_state.progress_state = None
@@ -873,8 +716,6 @@ def render_result_page(df_vdot, df_pace, api_key):
 
                 # エラー処理（自動再実行はせず、エラー状態として保存する）
                 if api_result['error'] is not None:
-                    # 失敗時はプログレスバーを消してからエラー表示（「生成中」表示を残さない）
-                    progress_bar.empty()
                     err_str = str(api_result['error'])
                     if "503_SERVICE_UNAVAILABLE" in err_str:
                         error_msg = (f"⚠️ サーバーが混雑しているため応答できませんでした"
@@ -890,7 +731,6 @@ def render_result_page(df_vdot, df_pace, api_key):
                     st.session_state.generation_error = error_msg
 
                 elif not api_result['response']:
-                    progress_bar.empty()
                     st.session_state.generation_state = "error"
                     st.session_state.generation_error = "⚠️ AIからの応答が空でした。混雑している可能性があります。時間をおいて再生成をお試しください。"
 
@@ -901,14 +741,9 @@ def render_result_page(df_vdot, df_pace, api_key):
                     markdown_plan, actual_weeks, plan_dict = convert_json_to_markdown(response, user_data=user_data)
 
                     if markdown_plan is None:
-                        progress_bar.empty()
                         st.session_state.generation_state = "error"
                         st.session_state.generation_error = "⚠️ AIの応答データの変換に失敗しました。お手数ですが「再生成する」ボタンをお試しください。"
                     else:
-                        progress_bar.progress(1.0, text="✅ 生成完了！")
-                        time.sleep(0.4)
-                        progress_bar.empty()
-
                         # 週数チェック（警告のみ、ブロックはしない。表示は計画の直前で行う）
                         st.session_state.plan_warning = None
                         if actual_weeks < training_weeks:
@@ -920,112 +755,189 @@ def render_result_page(df_vdot, df_pace, api_key):
                         st.session_state.plan_used_fallback = used_fallback
                         st.session_state.generation_state = "done"
 
+        # 完了・エラーが確定したら、待機画面を残さないよう描き直す
+        if st.session_state.generation_state in ("done", "error"):
+            st.rerun()
+
     # 生成エラーの表示と再生成ボタン（rerunによる自動再実行はしない）
     if st.session_state.get("generation_state") == "error" and not st.session_state.training_plan:
         st.error(st.session_state.get("generation_error") or "エラーが発生しました。")
-        if st.button("🔄 再生成する", use_container_width=True, type="primary"):
+        if st.button("🔄 再生成する", key="amc_retry", use_container_width=True, type="primary"):
             st.session_state.generation_state = "pending"
             st.session_state.generation_error = None
             st.rerun()
 
     # トレーニング計画表示
     if st.session_state.training_plan:
-        st.markdown("---")
-        st.markdown("## 📋 トレーニング計画")
-        if st.session_state.get("plan_used_fallback"):
-            st.caption(f"※ APIの混雑のため、代替モデル（{GEMINI_FALLBACK_LABEL}）で生成しました。")
+        render_plan(user_data, vdot_info, effective_target_vdot, training_weeks, start_date, df_pace)
 
-        if st.session_state.get("plan_warning"):
-            st.warning(st.session_state.plan_warning)
+    # 補足情報（計算根拠）
+    render_vdot_explanation()
+    with st.expander("📐 VDOT計算過程を確認"):
+        st.code(vdot_info.get("calculation_log", "計算ログなし"))
+        if pace_info and pace_info.get("calculation_log"):
+            st.code(pace_info.get("calculation_log", ""))
 
-        st.markdown(st.session_state.training_plan)
 
-        # 週間負荷グラフ（集計が取れないときは何も表示しない）
-        render_weekly_load_chart(st.session_state.get("plan_stats"))
+def render_hero(user_data, vdot_info, effective_target_vdot, training_weeks, start_date, is_intermediate):
+    """目標タイムのヒーローカード（生成後は距離の指標も出す）"""
+    goal = user_data.get("adjusted_marathon_time") if is_intermediate else user_data.get("target_time", "")
+    diff = rv.time_diff_text(user_data.get("current_time", ""), goal)
+    sub = f"現在 {user_data.get('current_time', '-')}" + (f" から {diff}" if diff else "")
+    if is_intermediate:
+        sub += f"（最終目標 {user_data.get('target_time', '')}）"
+    metrics = [("現在 → 目標VDOT", f"{vdot_info['vdot']} → {effective_target_vdot}"),
+               ("計画期間", f"{training_weeks}週")]
+    summary = rv.load_summary(st.session_state.get("plan_stats"))
+    if summary:
+        metrics += [("週平均距離", f"{summary['avg']}km"), ("ピーク週", f"{summary['peak']}km")]
+    race_dt = datetime.strptime(user_data["race_date"], "%Y-%m-%d")
+    st.markdown(pv.hero_html(
+        name=user_data.get("name", ""), race=user_data.get("race_name", ""),
+        dates=f"{start_date.strftime('%Y/%m/%d')} 開始 ・ {race_dt.strftime('%Y/%m/%d')} レース",
+        goal_label="今回の中間目標タイム" if is_intermediate else "目標タイム",
+        goal=goal or "-", sub=sub, metrics=metrics), unsafe_allow_html=True)
 
-        # 計画下部: 計画連動シューズCTA（集計が取れないときは従来の汎用ギアCTAにフォールバック）
-        if not render_shoe_cta(st.session_state.get("plan_stats")):
-            # Amazon主CTA（ゴールド・ヒーローカード・フォールバック用）
-            st.markdown(f"""
-<div style="
-    background: linear-gradient(135deg, #F4C66B 0%, #E0A23D 100%);
-    border-radius: 16px;
-    padding: 2rem 1.5rem 1.6rem;
-    margin: 1.5rem 0 0.6rem;
-    text-align: center;
-    position: relative;
-    overflow: hidden;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
-">
-    <div style="
-        position: absolute;
-        top: -1px;
-        left: 50%;
-        transform: translateX(-50%);
-        background: linear-gradient(135deg, #FF6B6B, #FF4757);
-        color: white;
-        padding: 0.25rem 1.2rem;
-        border-radius: 0 0 8px 8px;
-        font-size: 0.72rem;
-        font-weight: bold;
-        letter-spacing: 0.5px;
-    ">🔥 ランナーに人気</div>
-    <p style="font-size: 2.2rem; margin: 1.1rem 0 0.2rem;">🛒</p>
-    <p style="color: #1F3A6B; font-weight: 800; font-size: clamp(1.15rem, 4.6vw, 1.5rem); margin: 0 0 0.5rem;">
-        この計画を支えるギアをAmazonで
-    </p>
-    <p style="color: #4a3b14; font-size: clamp(0.85rem, 3.2vw, 0.98rem); line-height: 1.6; margin: 0 auto 1.3rem; max-width: 34em;">
-        私が実走で使っているシューズ・ウェア・補給を、用途別にAmazonのおすすめリストにまとめました。毎日の練習とレース本番に効く一足・一品を探す入口にどうぞ。
-    </p>
-    <a href="{AMAZON_STORE_URL}" target="_blank" rel="noopener noreferrer sponsored" style="
-        display: inline-block;
-        background: #1F3A6B;
-        color: #ffffff;
-        padding: 0.95rem 2.4rem;
-        border-radius: 10px;
-        text-decoration: none;
-        font-weight: 800;
-        font-size: clamp(1rem, 3.8vw, 1.2rem);
-        box-shadow: 0 5px 16px rgba(0, 0, 0, 0.3);
-    ">🛒 愛用ギア一覧（Amazon）を見る ›</a>
-    <p style="color: #5a4a1f; font-size: 0.72rem; margin: 1rem 0 0;">
-        ※ Amazonのアソシエイトとして適格販売により収入を得ています
-    </p>
-</div>
-            """, unsafe_allow_html=True)
 
-        # シューマッチング診断ツールへの誘導CTA（現在VDOTが取得できない場合は非表示。アプリ本体は壊さない）
-        try:
-            vdot_info_for_shoe_finder = st.session_state.get("calculated_vdot")
-            current_vdot = (
-                vdot_info_for_shoe_finder.get("vdot")
-                if isinstance(vdot_info_for_shoe_finder, dict)
-                else None
-            )
-            render_shoe_finder_cta(current_vdot)
-        except Exception:
-            pass
+def render_notices(user_data, vdot_info, vdot_diff, training_weeks, start_date, is_intermediate):
+    """条件の自動調整・目標設定・期間のお知らせ"""
+    tv = user_data.get("training_validation") or {}
+    if tv and not tv.get('is_valid', True):
+        items = [
+            ("週間走行距離", user_data.get("original_weekly_distance"), tv['min_distance'], "km"),
+            ("練習日数", user_data.get("original_training_days"), tv['min_days'], "日"),
+            ("ポイント練習", user_data.get("original_point_training_days"), tv['min_point'], "回"),
+        ]
+        lis = "".join(f"<li>{label}: {o}{unit} → <strong>{m}{unit}</strong></li>"
+                      for label, o, m, unit in items if o is not None and o < m)
+        st.markdown(pv.notice_html(
+            "warn", "トレーニング条件の自動調整",
+            "目標タイム達成に必要な最低条件を満たしていないため、以下のように自動調整してトレーニング計画を生成します："
+            f"<ul>{lis}</ul>入力された条件と異なりますが、目標達成に必要な練習量です。"
+            "現在の条件で難しい場合は、目標タイムの見直しをご検討ください。"), unsafe_allow_html=True)
 
-        # ダウンロードボタン
-        st.markdown("---")
-        
-        md_content = st.session_state.training_plan
-        if st.session_state.get("plan_used_fallback"):
-            # 注記はダウンロード内容の先頭に付ける（計画本文そのものには混ぜない）
-            md_content = (f"> ※ APIの混雑のため、代替モデル（{GEMINI_FALLBACK_LABEL}）で生成しました。\n\n"
-                          + md_content)
-        md_bytes = create_md_download(md_content)
-        # ファイル名に使えない文字・空白をアンダースコアに置換
-        safe_name = re.sub(r'[\\/:*?"<>|\s]+', '_', user_data.get('name', 'user')).strip('_') or 'user'
-        filename = f"training_plan_{safe_name}_{jst_now().strftime('%Y%m%d')}.md"
-        
-        st.download_button(
-            label="📥 週間トレーニング計画をダウンロード",
-            data=md_bytes,
-            file_name=filename,
-            mime="text/markdown",
-            use_container_width=True
-        )
+    max_diff = user_data.get("max_vdot_diff", 3.0)
+    if is_intermediate:
+        orig, adj = user_data.get("original_target_vdot"), user_data.get("adjusted_target_vdot")
+        st.markdown(pv.notice_html(
+            "warn", "目標タイムについての重要なお知らせ",
+            f"現在のVDOT（{vdot_info['vdot']}）と入力された目標VDOT（{orig}）の差が<strong>{vdot_diff}</strong>あります。"
+            f"現在の走力レベルでは、VDOT差<strong>{max_diff}</strong>までが1サイクルで達成可能な目安です。"
+            "そこで、今回のトレーニング計画では<strong>中間目標</strong>を設定します："
+            f"<ul><li><strong>中間目標VDOT:</strong> {adj}（VDOT差 {max_diff}）</li>"
+            f"<li><strong>中間目標マラソンタイム:</strong> {html.escape(str(user_data.get('adjusted_marathon_time')))}</li></ul>"
+            f"この中間目標を達成した後、次のトレーニングサイクルで最終目標（VDOT {orig} / {user_data.get('target_time', '')}）を目指すことをお勧めします。"
+            "<strong>段階的なアプローチ</strong>により、怪我のリスクを減らし、着実にタイムを縮めていくことができます。"),
+            unsafe_allow_html=True)
+    else:
+        st.markdown(pv.notice_html(
+            "ok", "目標設定は適切です",
+            f"VDOT差 <strong>{vdot_diff}</strong> は、{training_weeks}週間のトレーニングで十分達成可能な範囲です。"),
+            unsafe_allow_html=True)
+
+    # トレーニング期間の警告（12週未満の場合のみ）
+    days_until_race = (datetime.strptime(user_data.get("race_date", ""), "%Y-%m-%d") - jst_now()).days
+    weeks_until_race = days_until_race // 7
+    if weeks_until_race < MIN_TRAINING_WEEKS:
+        st.markdown(pv.notice_html(
+            "warn", "トレーニング期間について",
+            f"レース日までの期間が<strong>{weeks_until_race}週間</strong>と、推奨される最低{MIN_TRAINING_WEEKS}週間に満たないため、{MIN_TRAINING_WEEKS}週間のトレーニング計画を生成しました。<br>"
+            f"計画上の開始日は<strong>{start_date.strftime('%Y/%m/%d')}（過去の日付）</strong>になっています。<br>"
+            f"実際には<strong>本日から計画を参考に</strong>して、残りの{weeks_until_race}週間でできる限りのトレーニングを行ってください。過去の週のメニューは飛ばして、現在の週から始めてください。"),
+            unsafe_allow_html=True)
+
+
+def render_phase_paces(vdot_info, effective_target_vdot, training_weeks, df_pace):
+    """4フェーズ構成とフェーズ別設定ペース（CSV計算値。プロンプトに渡す値と同じ）"""
+    vdots = calculate_phase_vdots(vdot_info['vdot'], effective_target_vdot, NUM_PHASES)
+    paces = [calculate_training_paces(df_pace, v).get("paces", {}) for v in vdots]
+    with st.container(key="amc-card-paces"):
+        st.markdown(pv.head_html(f"4フェーズ構成と設定ペース（全{training_weeks}週間）", "ペースは /km")
+                    + pv.phases_html(training_weeks, vdots) + pv.pace_table_html(paces),
+                    unsafe_allow_html=True)
+
+
+def render_week_browser(weeks, training_weeks, start_date):
+    """フェーズ→週の切替と週カード"""
+    with st.container(key="amc-card-weeks"):
+        st.markdown(pv.head_html("週間トレーニング計画"), unsafe_allow_html=True)
+        default = rv.default_week_no(start_date, jst_now(), weeks[-1]["no"])
+        by_no = {w["no"]: w for w in weeks}
+        default = default if default in by_no else weeks[0]["no"]
+        phases = sorted({w["phase"] for w in weeks})
+        phase = st.radio("フェーズ", phases, index=phases.index(by_no[default]["phase"]),
+                         format_func=lambda i: rv.PHASE_NAMES[i], horizontal=True,
+                         key="amc_phase", label_visibility="collapsed")
+        nos = [w["no"] for w in weeks if w["phase"] == phase]
+        no = st.radio("週", nos, index=nos.index(default) if default in nos else 0,
+                      format_func=lambda n: f"第{n}週", horizontal=True,
+                      key=f"amc_week_{phase}", label_visibility="collapsed")
+        st.markdown(pv.week_html(by_no[no]), unsafe_allow_html=True)
+    # フェーズ1・3の最終週にギアCTA（計画Markdown内のCTAと同じ位置）
+    if phase in (0, 2) and no == rv.phase_ranges(training_weeks)[phase][1]:
+        st.markdown(pv.phase_end_cta_html(phase), unsafe_allow_html=True)
+    return no
+
+
+def render_plan(user_data, vdot_info, effective_target_vdot, training_weeks, start_date, df_pace):
+    """生成済み計画の表示"""
+    plan_md = st.session_state.training_plan
+    plan = st.session_state.get("plan_data")
+    stats = st.session_state.get("plan_stats")
+
+    if st.session_state.get("plan_used_fallback"):
+        st.caption(f"※ APIの混雑のため、代替モデル（{GEMINI_FALLBACK_LABEL}）で生成しました。")
+    if st.session_state.get("plan_warning"):
+        st.warning(st.session_state.plan_warning)
+
+    # カード表示（AI出力の型は保証されないため、失敗時は従来のMarkdown表示に切り替える）
+    try:
+        weeks = rv.build_weeks(plan, training_weeks, user_data.get("race_date"))
+    except Exception:
+        weeks = []
+
+    if weeks:
+        load_slot = st.container()
+        selected = render_week_browser(weeks, training_weeks, start_date)
+        with load_slot:
+            render_weekly_load_chart(stats, training_weeks, selected)
+    else:
+        st.markdown(plan_md)
+
+    render_phase_paces(vdot_info, effective_target_vdot, training_weeks, df_pace)
+
+    if weeks:
+        with st.container(key="amc-card-coach"):
+            st.markdown(pv.head_html("AIコーチから"), unsafe_allow_html=True)
+            for title, field in (("はじめに", "introduction"), ("4フェーズ構成の概要", "phase_overview"),
+                                 ("注意事項", "precautions"), ("コーチからのメッセージ", "coach_message")):
+                value = plan.get(field)
+                if isinstance(value, list):
+                    body = "\n".join(f"- {rv.text(v)}" for v in value if rv.text(v))
+                else:
+                    body = str(value or "")
+                if body:
+                    st.markdown(f"**{title}**\n\n{body}")
+        with st.expander("📋 計画全文を一覧で見る（全週）", expanded=False):
+            st.markdown(plan_md)
+
+    # ダウンロード
+    content, filename = rv.build_download(
+        plan_md, user_data.get('name', 'user'), bool(st.session_state.get("plan_used_fallback")),
+        GEMINI_FALLBACK_LABEL, jst_now())
+    st.download_button(
+        label="📥 週間トレーニング計画をダウンロード", data=create_md_download(content),
+        file_name=filename, mime="text/markdown", use_container_width=True, key="amc_download")
+
+    # 計画連動シューズCTA（集計が取れないときは従来の汎用ギアCTAにフォールバック）
+    if not render_shoe_cta(stats):
+        st.markdown(pv.gear_cta_html(), unsafe_allow_html=True)
+
+    # シューマッチング診断ツールへの誘導（VDOTが取れない場合は非表示。アプリ本体は壊さない）
+    try:
+        render_shoe_finder_cta(vdot_info.get("vdot") if isinstance(vdot_info, dict) else None)
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
