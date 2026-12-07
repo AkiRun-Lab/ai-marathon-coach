@@ -97,7 +97,7 @@ def week_html(week):
     for d in week["days"]:
         rest = d["kind"] == "rest" and not d["race"]
         tag = '<span class="amc-tag race">本番</span>' if d["race"] else tag_html(d["kind"])
-        color = "#C8F34A" if d["race"] else COLORS.get(d["kind"], "#263142")
+        color = "#E8EDF3" if d["race"] else COLORS.get(d["kind"], "#263142")
         advice = f'<div class="amc-label">{_rich(d["advice"])}</div>' if d["advice"] else ""
         rows.append(f'<div class="amc-day{" rest" if rest else ""}{" race" if d["race"] else ""}"><span class="d">{_e(d["date"])}</span>{tag}'
                     f'<div class="m"><b>{_rich(d["menu"])}</b>{advice}</div><div class="bar"><i style="width:{d["bar"]:.1f}%;background:{color}"></i></div>'
