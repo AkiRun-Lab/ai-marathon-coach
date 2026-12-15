@@ -69,9 +69,17 @@ def test_prompt_with_singles(df_vdot, df_pace):
     assert "週1回、Eペースのロング走" in prompt
     assert "伸びが止まっていたら" in prompt
     assert "4〜5週ごとに1回、5kmタイムトライアル" in prompt
+    assert prompt.count("5kmタイムトライアルの目安（VDOT表の5km記録）") == 4
+    assert "自分で計算した目標タイムは書かないでください" in prompt
 
 
 def test_prompt_standard_has_no_singles(df_vdot, df_pace):
     for style in ("標準", None):
         prompt = _prompt(df_vdot, df_pace, style)
         assert "シングルス" not in prompt
+
+
+def test_tt5k_matches_vdot_table(df_vdot):
+    """VDOT 58 の5km記録 17:33 をそのまま目安にする"""
+    row = df_vdot[df_vdot["VDOT"] == 58].iloc[0]
+    assert calculate_singles_paces(df_vdot, 58)["tt5k"]["display"] == str(row["5000m"])

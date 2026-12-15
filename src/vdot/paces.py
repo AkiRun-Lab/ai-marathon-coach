@@ -182,4 +182,9 @@ def calculate_singles_paces(df_vdot: pd.DataFrame, vdot: float) -> dict:
     if None in (p15, phm, pm):
         return {}
     secs = {"short": p15, "mid": phm, "long": (phm + pm) / 2}
-    return {k: {"seconds": round(v), "display": seconds_to_time(round(v))} for k, v in secs.items()}
+    result = {k: {"seconds": round(v), "display": seconds_to_time(round(v))} for k, v in secs.items()}
+    # 5kmタイムトライアルの目安（VDOT表の5km記録。AIに目標タイムを作らせない）
+    t5k = race_pace("5000m", 1.0)
+    if t5k is not None:
+        result["tt5k"] = {"seconds": round(t5k), "display": seconds_to_time(round(t5k))}
+    return result
