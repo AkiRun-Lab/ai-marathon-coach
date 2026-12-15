@@ -28,7 +28,11 @@ from ..vdot import (
     calculate_training_paces,
     calculate_phase_vdots,
     calculate_marathon_time_from_vdot,
+    calculate_singles_paces,
+    SINGLES_REPS,
 )
+
+TRAINING_STYLE_SINGLES = "ノルウェー式シングルス"
 
 
 class GeminiClient:
@@ -162,6 +166,9 @@ def create_training_prompt(
     
     # フェーズごとのVDOT目標を計算
     phase_vdots = calculate_phase_vdots(current_vdot, target_vdot, num_phases)
+
+    # 練習スタイル（ノルウェー式シングルスはVDOT表のレース記録からサブ閾値ペースを出して渡す）
+    is_singles = user_data.get("training_style") == TRAINING_STYLE_SINGLES and df_vdot is not None
     
     # 各フェーズのペース情報を生成
     phase_paces_info = []
@@ -176,6 +183,7 @@ def create_training_prompt(
             "T": phase_paces.get('T', {}).get('display', 'N/A'),
             "I": phase_paces.get('I', {}).get('display', 'N/A'),
             "R": phase_paces.get('R', {}).get('display', 'N/A'),
+            "singles": calculate_singles_paces(df_vdot, phase_vdot) if is_singles else {},
         })
     
     # フェーズ情報をテキスト化
@@ -191,6 +199,9 @@ def create_training_prompt(
 | I (Interval) | {p['I']}/km |
 | R (Repetition) | {p['R']}/km |
 """
+        for key, reps, source in SINGLES_REPS:
+            if key in p["singles"]:
+                phase_info_text += f"| シングルス {reps}（{source}） | {p['singles'][key]['display']}/km |\n"
     
     # 練習レース情報
     practice_races_note = ""
@@ -201,6 +212,29 @@ def create_training_prompt(
 ※練習レースは指定日に配置し、Qトレーニングとしてカウント。前日・前々日はEペースのみ。
 """
     
+    # ノルウェー式シングルスの指示（練習スタイルで選ばれたときだけ）
+    singles_note = ""
+    if is_singles:
+        singles_note = f"""
+# 練習スタイル：ノルウェー式シングルス（ユーザーが選択。最優先で反映してください）
+ユーザーは「ノルウェー式シングルス」で計画を組むことを選びました。以下を守ってください。
+- 質練習は、1日1回・週{user_data.get('point_training_days', 2)}回の**サブスレッショルド（閾値のやや下）インターバル**にします。ポイント練習回数はこの回数として扱ってください。
+- メニューは次の3種類を週ごとに組み合わせます。レストはすべて1分（静止・歩き・軽いジョグのいずれでも可）。
+  - 3分×8〜10本：各フェーズ表の「シングルス 3分」のペース
+  - 6分×4〜6本：各フェーズ表の「シングルス 6分」のペース
+  - 10分×3本：各フェーズ表の「シングルス 10分」のペース
+- ペースは各フェーズ表の値をそのまま使い、**それより速く走らせないでください**（閾値を超えないことがこの方法の要点です）。advice にも「設定より速くしない」「余力を残して終える」を必要に応じて書いてください。
+- サブスレッショルドの合計時間（反復の走っている時間）は、**週の走行時間の20〜25%まで**に収めてください。
+- 週1回、Eペースのロング走を入れます。それ以外のサブスレッショルドではない日は、すべてEペースのジョグにします。
+- **Iペース・Rペースの練習、坂ダッシュ、流し（WS）は使いません。** 考案者のやり方に合わせ、閾値を超える刺激は次の5kmタイムトライアルだけにします。
+- **4〜5週ごとに1回、5kmタイムトライアル（全力の5km走）を入れます。** サブスレッショルドの回のひとつと置き換え、前日はEジョグか休養にしてください。advice には「結果のタイムでVDOT計算機を使い、以降のペースを見直す」と書いてください。練習レース（5km〜ハーフ）がある週は、それをタイムトライアルの代わりにして構いません。レース2週前以降（テーパー期間）には入れないでください。
+- introduction か phase_overview で、「次の計画で伸びが止まっていたら、サブスレッショルドの組み方を変えるか、I・Rや坂の練習を足すことを検討する」と一言伝えてください。
+- Mペース走は、実践期（フェーズ3）以降に週1回まで、サブスレッショルドの回のひとつと置き換える形でのみ使えます。
+- 基礎構築期（フェーズ1）からサブスレッショルドを入れて構いません。本数は少なめから始め、フェーズが進むにつれて本数や合計時間を増やしてください。
+- 2部練・ダブルスレッショルドは使いません（シングルス＝1日1回）。
+- 下の4フェーズ表の「目的」の記述より、この練習スタイルの指示を優先してください。
+"""
+
     # 開始日のフォーマット
     start_date_str = start_date.strftime("%Y/%m/%d")
     
@@ -214,7 +248,7 @@ def create_training_prompt(
 3. 文脈の統一：導入文やアドバイスで述べた内容と、実際のメニュースケジュールが食い違っていないか。
 
 # ユーザー情報
-- ニックネーム: {user_data.get('name', '不明')}
+- ニックネーム: {user_data.get('name') or '未入力（呼びかけは「あなた」にしてください）'}
 - 年齢: {user_data.get('age', '不明')}歳 / 性別: {user_data.get('gender', '不明')}
 - 現在のベストタイム: {user_data.get('current_time', '不明')} → 目標タイム: {user_data.get('target_time', '不明')}
 - 本番レース: {user_data.get('race_name', '不明')}（{race_date_str} {race_weekday}曜日）
@@ -228,7 +262,7 @@ def create_training_prompt(
 ※ユーザーが明示的に要望していない特殊な練習手法は使用しないでください。
 - **2部練（ダブルスプリット）**: ユーザー要望（concerns）に「2部練」「朝晩練習」等の記載がない限り、**絶対に**組み込まないでください。基本は1日1回の練習です。
 - **ダブルスレッショルド**: これは2部練の一種ですが、非常に高強度な特殊練習です。ユーザー要望に「ダブルスレッショルド」と明確に記載がない限り、**絶対に**使用しないでください。「2部練したい」という要望だけではダブルスレッショルドにはせず、通常の「ポイント練習＋Eジョグ」等の構成にしてください。
-# VDOT情報
+{singles_note}# VDOT情報
 - 現在: {current_vdot} → 目標: {target_vdot}（差: {vdot_diff}）
 {vdot_adjustment_note}
 

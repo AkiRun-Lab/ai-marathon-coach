@@ -31,7 +31,7 @@ def head_html(title, note=""):
 
 def hero_html(*, name, race, dates, goal_label, goal, sub, metrics):
     cells = "".join(f'<div><div class="amc-label">{_e(a)}</div><div class="amc-metric">{_e(b)}</div></div>' for a, b in metrics)
-    return (f'<div class="amc-card"><div class="amc-head"><div><div class="amc-kicker">{_e(name)}さんの計画</div>'
+    return (f'<div class="amc-card"><div class="amc-head"><div><div class="amc-kicker">{_e(name) + "さん" if name else "あなた"}の計画</div>'
             f'<div class="amc-race">{_e(race)}</div></div><span class="amc-chip">{_e(dates)}</span></div>'
             f'<div class="amc-hero"><div><div class="amc-label">{_e(goal_label)}</div><div class="amc-time">{_e(goal)}</div>'
             f'<div class="amc-sub">{_e(sub)}</div></div><div class="amc-metrics">{cells}</div></div></div>')

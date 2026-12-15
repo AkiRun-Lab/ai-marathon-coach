@@ -29,7 +29,9 @@ from src.vdot import (
     calculate_phase_vdots,
 )
 from src.ai import GeminiClient, create_training_prompt
-from src.ai.gemini_client import create_md_download
+from src.ai.gemini_client import create_md_download, TRAINING_STYLE_SINGLES
+
+TRAINING_STYLES = ["標準", TRAINING_STYLE_SINGLES]
 from src.plan_stats import summarize_plan_stats
 from src.ui import load_css
 from src.ui import plan_view as pv
@@ -260,6 +262,7 @@ def render_input_form(df_vdot, df_pace):
 |:-----|:-----|
 | 2部練 | Eペースジョグを午前と午後に分ける |
 | セット練 | 土日連続でポイント練習 |
+| ノルウェー式シングルス | 閾値よりやや遅いインターバルを週2〜3回、4〜5週ごとに5kmタイムトライアル、ほかはジョグ（「練習スタイル」で選択） |
 | ダブルスレッショルド | 午前と午後に閾値走（要望時のみ） |
 
 ---
@@ -300,7 +303,7 @@ def render_input_form(df_vdot, df_pace):
         st.markdown(iv.step_html(2, "レース"), unsafe_allow_html=True)
         col1, col2 = st.columns(2)
         with col1:
-            st.markdown(iv.label_html("本番レース名", "必須"), unsafe_allow_html=True)
+            st.markdown(iv.label_html("本番レース名", "任意"), unsafe_allow_html=True)
             race_name = st.text_input("本番レース名", placeholder="例: 東京マラソン",
                                       label_visibility="collapsed", key="race_name")
             st.markdown(iv.label_html("本番レース日"), unsafe_allow_html=True)
@@ -332,17 +335,31 @@ def render_input_form(df_vdot, df_pace):
                                          key="amc_pill_days")
                 # 日数を減らすと選べる回数も減る。選択肢が変わるとウィジェットの値が既定値に戻るため、
                 # 利用者が選んだ回数を別に覚えておき、選べる範囲に収めて毎回入れ直す
-                point_options = list(range(1, min(training_days, 4) + 1))
+                # ノルウェー式シングルスはサブ閾値を週2〜3回（練習日数が足りなければ日数まで）
+                singles = st.session_state.get("amc_pill_style") == TRAINING_STYLE_SINGLES
+                if singles:
+                    point_options = list(range(min(2, training_days), min(training_days, 3) + 1))
+                else:
+                    point_options = list(range(1, min(training_days, 4) + 1))
                 wanted = st.session_state.get("point_wanted", 2)
-                st.session_state.amc_pill_point = min(wanted, point_options[-1])
+                st.session_state.amc_pill_point = min(max(wanted, point_options[0]), point_options[-1])
                 point_training_days = st.radio("ポイント練習回数/週", point_options, horizontal=True,
                                                key="amc_pill_point", on_change=_remember_point)
                 if wanted > point_options[-1]:
-                    st.caption(f"練習日数に合わせて、ポイント練習は週{point_options[-1]}回になります。")
+                    reason = "ノルウェー式シングルス" if singles and training_days > 3 else "練習日数"
+                    st.caption(f"{reason}に合わせて、ポイント練習は週{point_options[-1]}回になります。")
+                elif wanted < point_options[0]:
+                    st.caption(f"ノルウェー式シングルスに合わせて、ポイント練習は週{point_options[0]}回になります。")
+
+        with st.container(key="amc-field-style"):
+            training_style = st.radio("練習スタイル", TRAINING_STYLES, horizontal=True, key="amc_pill_style")
+            if training_style == TRAINING_STYLE_SINGLES:
+                st.caption("週2〜3回、閾値よりやや遅いペースのインターバル（3分・6分・10分の反復）と、"
+                           "4〜5週ごとの5kmタイムトライアル。ほかはすべてジョグで組みます。")
 
         col1, col2, col3 = st.columns([2, 1, 2])
         with col1:
-            st.markdown(iv.label_html("ニックネーム", "必須"), unsafe_allow_html=True)
+            st.markdown(iv.label_html("ニックネーム", "任意"), unsafe_allow_html=True)
             name = st.text_input("ニックネーム", placeholder="例: 太郎", label_visibility="collapsed", key="nickname")
         with col2:
             st.markdown(iv.label_html("年齢"), unsafe_allow_html=True)
@@ -392,7 +409,7 @@ def render_input_form(df_vdot, df_pace):
             name, age, gender, current_h, current_m, current_s,
             target_h, target_m, target_s, race_name, race_date,
             practice_races, weekly_distance, training_days,
-            point_training_days, concerns, df_vdot, df_pace
+            point_training_days, concerns, df_vdot, df_pace, training_style
         )
 
 
@@ -447,20 +464,11 @@ def calculate_schedule(race_date, today):
 def process_form_submission(name, age, gender, current_h, current_m, current_s,
                            target_h, target_m, target_s, race_name, race_date,
                            practice_races, weekly_distance, training_days,
-                           point_training_days, concerns, df_vdot, df_pace):
+                           point_training_days, concerns, df_vdot, df_pace, training_style="標準"):
     """フォーム送信を処理"""
-    # バリデーション
-    errors = []
-    if not name:
-        errors.append("ニックネームを入力してください")
-    if not race_name:
-        errors.append("本番レース名を入力してください")
-    
-    if errors:
-        st.toast("必須項目が未入力です", icon="⚠️")
-        for error in errors:
-            st.error(f"❌ {error}")
-        return
+    # ニックネーム・レース名は任意（空欄なら呼びかけは「あなた」、レース名は「本番レース」）
+    name = (name or "").strip()
+    race_name = (race_name or "").strip() or "本番レース"
     
     # タイムを秒に変換
     current_seconds = current_h * 3600 + current_m * 60 + current_s
@@ -508,6 +516,9 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
         effective_weekly_distance = max(weekly_distance, training_validation['min_distance'])
         effective_training_days = max(training_days, training_validation['min_days'])
         effective_point_training_days = max(point_training_days, training_validation['min_point'])
+    if training_style == TRAINING_STYLE_SINGLES:
+        # シングルスは週3回まで（最低条件の自動調整で4回にしない）
+        effective_point_training_days = min(effective_point_training_days, 3)
     
     # データ保存
     st.session_state.user_data = {
@@ -526,6 +537,7 @@ def process_form_submission(name, age, gender, current_h, current_m, current_s,
         "original_training_days": training_days,       # 元の入力
         "original_point_training_days": point_training_days,  # 元の入力
         "concerns": concerns,
+        "training_style": training_style,
         "vdot_diff": round(vdot_diff, 2),
         "max_vdot_diff": max_vdot_diff,
         "original_target_vdot": original_target_vdot,
@@ -580,7 +592,7 @@ def render_result_page(df_vdot, df_pace, api_key):
         with col1:
             st.markdown(f"""
 **基本情報**
-- ニックネーム: {user_data.get('name', '-')}
+- ニックネーム: {user_data.get('name') or '未入力'}
 - 年齢: {user_data.get('age', '-')}歳
 - 性別: {user_data.get('gender', '-')}
             """)
@@ -589,6 +601,7 @@ def render_result_page(df_vdot, df_pace, api_key):
 - 週間走行距離: {user_data.get('weekly_distance', '-')}km
 - 練習可能日数: {user_data.get('training_days', '-')}日/週
 - ポイント練習: {user_data.get('point_training_days', '-')}回/週
+- 練習スタイル: {user_data.get('training_style', '標準')}
             """)
         with col2:
             st.markdown(f"""

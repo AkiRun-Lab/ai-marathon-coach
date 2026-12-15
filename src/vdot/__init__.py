@@ -11,4 +11,6 @@ from .calculator import (
 from .paces import (
     calculate_training_paces,
     calculate_phase_vdots,
+    calculate_singles_paces,
+    SINGLES_REPS,
 )

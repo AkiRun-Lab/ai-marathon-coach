@@ -204,3 +204,7 @@ a.amc-btn.alt:hover{background:#8AD6EC}
 .st-key-amc-tl-nav button{width:100%}
 .amc-weekhead .ph{display:block}
 }
+/* 練習スタイル：2つのボタンを同じ幅にそろえる */
+.st-key-amc_pill_style,.st-key-amc_pill_style [data-testid=stRadio],.st-key-amc_pill_style [data-testid=stRadio] > div{width:100% !important;max-width:100% !important}
+.st-key-amc_pill_style [role=radiogroup]{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:440px}
+.st-key-amc_pill_style label[data-baseweb=radio]{min-width:0}

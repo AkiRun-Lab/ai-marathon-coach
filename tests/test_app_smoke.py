@@ -95,11 +95,15 @@ def test_initial_render(app):
     assert FakeClient.calls == []
 
 
-def test_required_errors_do_not_generate(app):
+def test_blank_nickname_and_race_name_still_generate(app):
+    """ニックネーム・レース名は任意（2026-12 本人指示）。空欄でも計画を作る"""
     app.run()
     by_label(app.button, "トレーニング計画を作成").click().run()
-    assert len(app.error) == 2
-    assert FakeClient.calls == []
+    assert not app.exception
+    assert len(app.error) == 0
+    assert app.session_state.user_data["name"] == ""
+    assert app.session_state.user_data["race_name"] == "本番レース"
+    assert any("あなたの計画" in m.value for m in app.markdown)
 
 
 def test_url_params(app):
@@ -289,3 +293,26 @@ def test_scroll_to_top_only_once(app):
     submit(app)
     assert app.session_state.scroll_to_top is False
     assert not app.exception
+
+
+def test_training_style_singles_limits_point_sessions(app):
+    app.run()
+    assert app.radio(key="amc_pill_style").value == "標準"
+    app.radio(key="amc_pill_point").set_value(4).run()
+    app.radio(key="amc_pill_style").set_value("ノルウェー式シングルス").run()
+    # シングルスは週2〜3回。4回を選んでいたら3回に収め、理由を知らせる
+    assert app.radio(key="amc_pill_point").options == ["2", "3"]
+    assert app.radio(key="amc_pill_point").value == 3
+    assert any("ノルウェー式シングルスに合わせて" in c.value for c in app.caption)
+    assert any("3分・6分・10分" in c.value for c in app.caption)
+    # 標準に戻すと4回まで選べる
+    app.radio(key="amc_pill_style").set_value("標準").run()
+    assert app.radio(key="amc_pill_point").options == ["1", "2", "3", "4"]
+
+
+def test_training_style_singles_raises_one_session_to_two(app):
+    app.run()
+    app.radio(key="amc_pill_point").set_value(1).run()
+    app.radio(key="amc_pill_style").set_value("ノルウェー式シングルス").run()
+    assert app.radio(key="amc_pill_point").value == 2
+    assert any("週2回になります" in c.value for c in app.caption)

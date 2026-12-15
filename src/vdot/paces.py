@@ -136,3 +136,50 @@ def calculate_phase_vdots(current_vdot: float, target_vdot: float, num_phases: i
             phase_vdots.append(phase_vdot)
     
     return phase_vdots
+
+
+# ノルウェー式シングルスで使う3種類の反復とペースの出どころ
+# （3分＝15kmレースペース、6分＝ハーフマラソンペース、10分＝ハーフとマラソンの中間）
+SINGLES_REPS = [
+    ("short", "3分×8〜10本", "15kmレースペース"),
+    ("mid", "6分×4〜6本", "ハーフマラソンペース"),
+    ("long", "10分×3本", "ハーフとマラソンの中間"),
+]
+
+
+def calculate_singles_paces(df_vdot: pd.DataFrame, vdot: float) -> dict:
+    """ノルウェー式シングルス（サブスレッショルド）のペースをVDOT表のレース記録から算出
+
+    vdot_list.csv の15km・ハーフ・マラソンの記録を線形補間し、1kmあたりのペースにする。
+    AIにペースを計算させない（VDOTデータを正とする）。
+
+    Returns:
+        dict: {"short"|"mid"|"long": {"seconds": int, "display": "M:SS"}}。失敗時は空のdict
+    """
+    vdot_col = next((c for c in df_vdot.columns if c.strip().lower() == "vdot"), None)
+    if vdot_col is None:
+        return {}
+    low = int(vdot)
+    ratio = vdot - low
+    row_low = df_vdot[df_vdot[vdot_col] == low]
+    row_high = df_vdot[df_vdot[vdot_col] == low + 1]
+    if row_low.empty:
+        return {}
+    if row_high.empty:
+        row_high, ratio = row_low, 0
+    row_low, row_high = row_low.iloc[0], row_high.iloc[0]
+
+    def race_pace(col: str, km: float):
+        t_low = time_to_seconds(str(row_low[col]))
+        t_high = time_to_seconds(str(row_high[col]))
+        if t_low is None or t_high is None:
+            return None
+        return (t_low + (t_high - t_low) * ratio) / km
+
+    p15 = race_pace("15km", 15.0)
+    phm = race_pace("HalfMarathon", 21.0975)
+    pm = race_pace("Marathon", 42.195)
+    if None in (p15, phm, pm):
+        return {}
+    secs = {"short": p15, "mid": phm, "long": (phm + pm) / 2}
+    return {k: {"seconds": round(v), "display": seconds_to_time(round(v))} for k, v in secs.items()}
