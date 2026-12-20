@@ -153,6 +153,14 @@ ai-marathon-coach/
 ## 🔐 セキュリティ
 
 - APIキーは`.streamlit/secrets.toml`または環境変数で管理
+- Secretsのキー：`GEMINI_API_KEY`（必須）、`ADMIN_PASSWORD`（管理者ログイン用。未設定ならログイン不可）
+
+## 🔢 利用回数の制限（v1.16.0〜）
+
+- 計画の作成は1ブラウザにつき1日（JST）1回（`MAX_PLAN_GENERATIONS_PER_SESSION = 1`）。成功時のみ数える。エラー・時間切れは数えない
+- 回数はCookie（`amc_date`・`amc_plan_count`、SameSite=None・Secure・Partitioned、有効期限2日）に保存。WordPress埋め込み（iframe）でも有効。Partitionedのため埋め込み先ごと・直接アクセスとは別に数える。Safariの埋め込みではCookieが保存されず制限がかからない（RFD・SDTと同じ既知の制約）
+- 上限時は入力画面の作成ボタンを出さず警告を表示。結果画面の自動生成も開始しない
+- 管理者はサイドバーの「管理者パスワード」でログインすると回数制限なし（`hmac.compare_digest`で照合・session_stateのみ保持）
 - `.gitignore`でGit管理から除外
 - Streamlit CloudではSecrets機能を使用
 
