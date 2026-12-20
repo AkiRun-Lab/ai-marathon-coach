@@ -20,7 +20,7 @@ def jst_now() -> datetime:
 # アプリ情報
 # =============================================
 APP_NAME = "マラソントレーニング・プランナー"
-APP_VERSION = "1.15.1"
+APP_VERSION = "1.15.2"
 
 # シューマッチング診断ツール（akirun.net内蔵アプリ・アフィリエイトではない）への送客先。
 # VDOTをクエリパラメータで渡し、練習ペース帯に合うシューズを診断する。
@@ -81,11 +81,15 @@ PLAN_TIMEOUT_SEC = 600
 # 3.5-flashから引き下げたのは、3.5-flashの出力単価$9.00がラインナップ中で最も高くなったため
 # （3.6/3.7は$3.75で同額・2026-08-14）。
 # メインを3.8へ上げた後も3.6を維持（3.8と同額・2026-10-15の実測で最も思考トークンが少なく切断リスクが低い）。
+# 2026-12-21 gemini-heliumへ変更（v1.15.2）。2027-01-01から3.6/3.8/Heliumは同額（$1.50/$7.50）となり3.6の価格面の利点が消えるため。
+# AMC実プロンプト・medium・3条件×3本で全本正常（日付・火曜レースも正しい）、3.8より約25%速い。計画はピーク週・ロング走が多め、
+# 1本あたり費用は3.8の約1.3倍だが503時のみの使用。highではJSON内にコード片を出し変換失敗した回があったため、medium（GEMINI_THINKING_LEVEL共有）で使う。
+# 詳細 docs/gemini-helium-amc-review-2026-12-21.md（ルートリポジトリ）
 # 重要: メイン（GEMINI_DEFAULT_MODEL）と同一モデルにしてはならない（503を返したモデルへ退避することになる）
-GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
+GEMINI_FALLBACK_MODEL = "gemini-helium"
 FALLBACK_MAX_ATTEMPTS = 2
 # 代替モデルの表示名（画面・ダウンロードの注記用。GEMINI_FALLBACK_MODEL と同時に更新する）
-GEMINI_FALLBACK_LABEL = "Gemini 3.6 Flash"
+GEMINI_FALLBACK_LABEL = "Gemini Helium"
 
 # Generation Config
 # 注: temperature / top_p / top_k は全 Gemini 3.x モデルで非推奨となり削除（公式: デフォルト設定が最適化済み）
