@@ -1,10 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap');
 /* AI Marathon Coach - Styles */
 
-/* サイドバーを非表示 */
-[data-testid="stSidebar"] {
-    display: none;
-}
+/* サイドバーは管理者ログイン用に表示する（初期状態は折りたたみ・v1.16.0。以前は display:none で非表示） */
 
 /* ヘッダー・入力画面・フッター（v1.14） */
 .st-key-amc-scroll{position:absolute !important;height:0;overflow:hidden}
