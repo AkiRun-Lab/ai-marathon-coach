@@ -137,6 +137,9 @@ def get_max_output_tokens(training_weeks: int) -> int:
 # 最低トレーニング期間（週）
 MIN_TRAINING_WEEKS = 12
 
+# 1日（JST）あたりの計画生成回数の上限。SDTの MAX_PLAN_GENERATIONS_PER_SESSION に合わせる
+MAX_PLAN_GENERATIONS_PER_SESSION = 1
+
 # フェーズ数（固定）
 NUM_PHASES = 4
 

@@ -1,3 +1,4 @@
 streamlit==1.50.*  # UI（CSS・st.container(key)）を検証する版に固定。更新時は表示を確認してから
 pandas>=2.0.0
 google-genai>=2.7.0
+streamlit-cookies-controller==0.0.4  # 1日1回の計画生成回数をCookieで数える（SDTと同じ版）

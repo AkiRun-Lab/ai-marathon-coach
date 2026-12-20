@@ -12,6 +12,8 @@ import time
 import threading
 from datetime import datetime, timedelta
 
+from streamlit_cookies_controller import CookieController
+
 # ローカルモジュール
 from src.config import (
     APP_NAME, APP_VERSION, MIN_TRAINING_WEEKS,
@@ -19,7 +21,7 @@ from src.config import (
     get_max_output_tokens, jst_now,
     GEMINI_AVAILABLE_MODELS, GEMINI_DEFAULT_MODEL,
     GEMINI_FALLBACK_MODEL, GEMINI_FALLBACK_LABEL, FALLBACK_MAX_ATTEMPTS,
-    NUM_PHASES,
+    NUM_PHASES, MAX_PLAN_GENERATIONS_PER_SESSION,
 )
 from src.data_loader import load_csv_data
 from src.vdot import (
@@ -59,6 +61,35 @@ st.set_page_config(
 
 
 # =============================================
+# Cookie による1日あたりの計画生成回数カウント（SDTと同じ作り）
+# =============================================
+_cookie_controller = CookieController()
+
+
+def _safe_count(value) -> int:
+    """cookie値をintに変換する。破損・改ざん値は0扱い（読み込み不能で
+    counts_loaded が永遠に立たなくなるのを防ぐ）"""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _load_cookie_counts(controller) -> int:
+    """読み込み専用。書き込みは cookie_write_pending ブロックで行う。
+    Cookieの日付が今日（JST）でなければ0扱い。"""
+    today = jst_now().strftime("%Y-%m-%d")
+    cookie_date = controller.get("amc_date") or ""
+    if cookie_date != today:
+        return 0
+    return _safe_count(controller.get("amc_plan_count") or "0")
+
+
+def _plan_limited() -> bool:
+    return st.session_state.plan_count >= MAX_PLAN_GENERATIONS_PER_SESSION and not st.session_state.is_admin
+
+
+# =============================================
 # セッション状態の初期化
 # =============================================
 def init_session_state():
@@ -93,6 +124,13 @@ def init_session_state():
         "progress_state": None,
         # 直近の計画が代替モデル（フォールバック）で生成されたか
         "plan_used_fallback": False,
+        # 1日あたりの計画生成回数（Cookieと同期）・管理者フラグ
+        "plan_count": 0,
+        "is_admin": False,
+        "counts_loaded": False,
+        "cookie_write_pending": False,
+        "_first_render_done": False,
+        "counts_date": None,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -162,6 +200,38 @@ def _call_with_retry_and_fallback(make_client, selected_model, prompt,
 # =============================================
 def main():
     init_session_state()
+
+    if not st.session_state.counts_loaded:
+        if st.session_state._first_render_done:
+            # 2回目以降の描画: コンポーネントがロード中 or 済み
+            try:
+                st.session_state.plan_count = _load_cookie_counts(_cookie_controller)
+                st.session_state.counts_loaded = True
+            except Exception:
+                # null rerun による TypeError を捕捉、次の自動 rerun に委ねる
+                pass
+        else:
+            # 初回描画: コンポーネント未ロードのためスキップ
+            st.session_state._first_render_done = True
+
+    # rerun直前にset()すると書き込みが失われるため、次の描画サイクル先頭でまとめて書く
+    if st.session_state.get("cookie_write_pending"):
+        _cookie_opts = dict(
+            same_site='none',
+            secure=True,
+            partitioned=True,
+            expires=jst_now() + timedelta(days=2),
+        )
+        _cookie_controller.set("amc_date", jst_now().strftime("%Y-%m-%d"), **_cookie_opts)
+        _cookie_controller.set("amc_plan_count", str(st.session_state.plan_count), **_cookie_opts)
+        st.session_state.cookie_write_pending = False
+
+    # タブを開いたまま日付をまたいだら、回数を新しい日に合わせる（Cookieの書き込みより後に行う）
+    _today = jst_now().strftime("%Y-%m-%d")
+    if st.session_state.counts_date != _today:
+        if st.session_state.counts_date is not None:
+            st.session_state.plan_count = 0
+        st.session_state.counts_date = _today
     
     # CSS読み込み
     load_css()
@@ -781,6 +851,9 @@ def render_result_page(df_vdot, df_pace, api_key):
                         st.session_state.plan_stats = summarize_plan_stats(plan_dict)
                         st.session_state.plan_used_fallback = used_fallback
                         st.session_state.generation_state = "done"
+                        # 成功時のみ回数を数える（次の描画の先頭でCookieに書く）
+                        st.session_state.plan_count += 1
+                        st.session_state.cookie_write_pending = True
 
         # 完了・エラーが確定したら、待機画面を残さないよう描き直す
         if st.session_state.generation_state in ("done", "error"):

@@ -12,6 +12,7 @@ from datetime import timedelta
 
 import pandas as pd
 import pytest
+import streamlit_cookies_controller
 from streamlit.testing.v1 import AppTest
 from streamlit.testing.v1.element_tree import ElementTree
 
@@ -55,14 +56,27 @@ def full_plan(_model, prompt):
     return make_plan(int(re.search(r"全(\d+)週間のトレーニング計画", prompt).group(1)))
 
 
+class FakeCookies:
+    store = {}
+
+    def get(self, name):
+        return type(self).store.get(name)
+
+    def set(self, name, value, **opts):
+        type(self).store[name] = value
+
+
 @pytest.fixture
 def app(monkeypatch):
     monkeypatch.chdir(APP_DIR)
+    FakeCookies.store = {}
+    monkeypatch.setattr(streamlit_cookies_controller, "CookieController", FakeCookies)
     monkeypatch.setattr(src.ai, "GeminiClient", FakeClient)
     FakeClient.calls = []
     FakeClient.respond = staticmethod(full_plan)
     at = AppTest.from_file(os.path.join(APP_DIR, "app.py"), default_timeout=60)
     at.secrets["GEMINI_API_KEY"] = "dummy"
+    at.secrets["ADMIN_PASSWORD"] = "test-admin"
     return at
 
 
@@ -183,6 +197,57 @@ def test_bad_response_shows_retry(app, bad):
     FakeClient.respond = staticmethod(full_plan)
     by_label(app.button, "再生成").click().run()
     assert app.session_state.generation_state == "done"
+
+
+def test_plan_count_incremented_on_success(app):
+    submit(app)
+    assert app.session_state.generation_state == "done"
+    assert app.session_state.plan_count == 1
+    assert FakeCookies.store["amc_plan_count"] == "1"
+    assert FakeCookies.store["amc_date"] == jst_now().strftime("%Y-%m-%d")
+
+
+def test_plan_count_not_incremented_on_error(app):
+    FakeClient.respond = staticmethod(lambda m, p: "{broken")
+    submit(app)
+    assert app.session_state.generation_state == "error"
+    assert app.session_state.plan_count == 0
+    assert "amc_plan_count" not in FakeCookies.store
+
+
+def test_counts_reset_when_date_changes(app):
+    app.run()
+    app.session_state.plan_count, app.session_state.counts_loaded = 1, True
+    app.session_state.counts_date = "2020-01-01"
+    app.run()
+    assert app.session_state.plan_count == 0
+    assert app.session_state.counts_date == jst_now().strftime("%Y-%m-%d")
+
+
+def test_cookie_written_before_date_reset(app):
+    app.run()
+    ss = app.session_state
+    ss.plan_count, ss.cookie_write_pending, ss.counts_date, ss.counts_loaded = 1, True, "2020-01-01", True
+    app.run()
+    assert FakeCookies.store["amc_plan_count"] == "1"
+
+
+def test_broken_cookie_value_treated_as_zero(app):
+    FakeCookies.store = {"amc_date": jst_now().strftime("%Y-%m-%d"), "amc_plan_count": "abc"}
+    app.run()
+    app.run()  # 初回描画はCookie読み込みをスキップするため2回目で読む
+    assert not app.exception
+    assert app.session_state.counts_loaded is True
+    assert app.session_state.plan_count == 0
+
+
+def test_yesterday_cookie_treated_as_zero(app):
+    yesterday = (jst_now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    FakeCookies.store = {"amc_date": yesterday, "amc_plan_count": "1"}
+    app.run()
+    app.run()
+    assert app.session_state.counts_loaded is True
+    assert app.session_state.plan_count == 0
 
 
 def test_new_submission_resets_plan(app):
