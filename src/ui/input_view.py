@@ -11,6 +11,14 @@ def _e(v):
     return html.escape(str(v), quote=True)
 
 
+def quota_html(plan_used, is_admin, max_plan):
+    """残り回数カード。固定文言と整数のみ（エスケープ不要）"""
+    if is_admin:
+        return '<div class="amc-quota">管理者モード（回数制限なし）</div>'
+    p = max(max_plan - plan_used, 0)
+    return f'<div class="amc-quota">今日の残り：計画 <b>{p}</b> 回</div>'
+
+
 def title_html(name, version):
     return (f'<div class="amc-title"><div class="k">MARATHON TRAINING PLANNER</div><div class="h" role="heading" aria-level="1">{_e(name).replace("・", "・<wbr>")}</div>'
             f'<div class="s">ジャック・ダニエルズのVDOT理論に基づく、あなただけのトレーニング計画</div><div class="v">v{_e(version)}</div></div>')

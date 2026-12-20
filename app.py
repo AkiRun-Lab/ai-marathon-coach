@@ -5,6 +5,7 @@
 バージョンは src/config.py の APP_VERSION を正とする
 """
 
+import hmac
 import html
 import streamlit as st
 import streamlit.components.v1 as components
@@ -232,6 +233,28 @@ def main():
         if st.session_state.counts_date is not None:
             st.session_state.plan_count = 0
         st.session_state.counts_date = _today
+
+    # サイドバー（管理者認証。is_admin は session_state のみで保持し、Cookieには保存しない）
+    with st.sidebar:
+        st.subheader("設定")
+        if st.session_state.is_admin:
+            st.success("管理者モード（回数制限なし）")
+            if st.button("ログアウト", key="amc_admin_logout"):
+                st.session_state.is_admin = False
+                st.rerun()
+        else:
+            admin_pw = st.text_input("管理者パスワード", type="password", key="admin_pw_input")
+            if st.button("ログイン", key="amc_admin_login"):
+                try:
+                    expected_pw = st.secrets.get("ADMIN_PASSWORD", "")
+                except Exception:
+                    expected_pw = ""
+                # ADMIN_PASSWORD未設定時は空パスワードが一致してしまうため、未設定なら常に拒否
+                if expected_pw and hmac.compare_digest(admin_pw.encode(), str(expected_pw).encode()):
+                    st.session_state.is_admin = True
+                    st.rerun()
+                else:
+                    st.error("パスワードが違います")
     
     # CSS読み込み
     load_css()
@@ -473,7 +496,13 @@ def render_input_form(df_vdot, df_pace):
         )
         selected_model = model_options[model_labels.index(selected_model_label)]
 
-    if st.button("トレーニング計画を作成", use_container_width=True, type="primary", key="amc_submit"):
+    with st.container(key="amc-card-quota"):
+        st.markdown(iv.quota_html(st.session_state.plan_count, st.session_state.is_admin,
+                                  MAX_PLAN_GENERATIONS_PER_SESSION), unsafe_allow_html=True)
+
+    if _plan_limited():
+        st.warning(f"1日あたりの計画生成は{MAX_PLAN_GENERATIONS_PER_SESSION}回までです。明日またお試しください。")
+    elif st.button("トレーニング計画を作成", use_container_width=True, type="primary", key="amc_submit"):
         st.session_state.selected_model = selected_model
         process_form_submission(
             name, age, gender, current_h, current_m, current_s,
@@ -715,6 +744,15 @@ def render_result_page(df_vdot, df_pace, api_key):
     if gen_state == "running" and st.session_state.get("generation_thread") is None:
         gen_state = "pending"
         st.session_state.generation_state = "pending"
+
+    # 回数上限に達している場合は生成を始めない（APIを呼ばず入力画面へ戻す）
+    if not st.session_state.training_plan and gen_state == "pending" and _plan_limited():
+        st.warning(f"1日あたりの計画生成は{MAX_PLAN_GENERATIONS_PER_SESSION}回までです。明日またお試しください。")
+        if st.button("← 入力に戻る", key="amc_limit_back", use_container_width=True):
+            st.session_state.form_submitted = False
+            st.session_state.scroll_to_top = True
+            st.rerun()
+        return
 
     if not st.session_state.training_plan and gen_state != "error":
         st.toast("🏃 トレーニング計画を作成中です。1〜2分お待ちください...", icon="🏃")

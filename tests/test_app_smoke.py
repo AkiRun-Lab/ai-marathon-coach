@@ -251,6 +251,9 @@ def test_yesterday_cookie_treated_as_zero(app):
 
 
 def test_new_submission_resets_plan(app):
+    # 1セッションで2回生成するため、上限に止められないよう管理者モードにする
+    app.run()
+    app.session_state.is_admin = True
     submit(app)
     app.session_state["form_submitted"] = False
     app.session_state["plan_warning"] = "古い警告"
@@ -381,3 +384,89 @@ def test_training_style_singles_raises_one_session_to_two(app):
     app.radio(key="amc_pill_style").set_value("ノルウェー式シングルス").run()
     assert app.radio(key="amc_pill_point").value == 2
     assert any("週2回になります" in c.value for c in app.caption)
+
+
+# ---- 回数制限 STEP B ----
+
+def _limit_reached(app):
+    app.run()
+    app.session_state.plan_count, app.session_state.counts_loaded = 1, True
+
+
+def _texts(items):
+    return "\n".join(str(i.value) for i in items)
+
+
+def test_limit_hides_button_and_warns(app):
+    _limit_reached(app)
+    app.run()
+    assert not any("トレーニング計画を作成" in b.label for b in app.button)
+    assert "1日あたりの計画生成は1回までです" in _texts(app.warning)
+
+
+def test_limit_blocks_generation_on_result_page(app):
+    # 管理者で一度生成して結果画面の状態を作り、管理者を外して未生成状態に戻す
+    app.run()
+    app.session_state.is_admin = True
+    submit(app)
+    n = len(FakeClient.calls)
+    ss = app.session_state
+    ss.is_admin, ss.plan_count, ss.counts_loaded = False, 1, True
+    ss.training_plan, ss.plan_data, ss.generation_state = None, None, "pending"
+    app.run()
+    assert not app.exception
+    assert len(FakeClient.calls) == n  # 上限時はAPIを呼ばない
+    assert app.session_state.generation_state == "pending"
+    assert "1日あたりの計画生成は1回までです" in _texts(app.warning)
+    by_label(app.button, "入力に戻る").click()
+    app.run()
+    assert app.session_state.form_submitted is False
+
+
+def test_quota_card_text(app):
+    app.run()
+    assert "今日の残り：計画 <b>1</b> 回" in md(app)
+    app.session_state.is_admin = True
+    app.run()
+    assert "管理者モード（回数制限なし）" in md(app)
+
+
+def _login(app, pw):
+    app.run()
+    by_label(app.text_input, "管理者パスワード").set_value(pw)
+    by_label(app.button, "ログイン").click()
+    return app.run()
+
+
+def test_admin_login_ok_bypasses_limit(app):
+    _limit_reached(app)
+    _login(app, "test-admin")
+    assert app.session_state.is_admin is True
+    assert any("トレーニング計画を作成" in b.label for b in app.button)
+    assert not any("1日あたりの計画生成" in str(w.value) for w in app.warning)
+
+
+def test_admin_login_wrong_password(app):
+    _login(app, "wrong")
+    assert app.session_state.is_admin is False
+    assert "パスワードが違います" in _texts(app.error)
+
+
+@pytest.mark.parametrize("configured", ["", None])
+def test_admin_login_rejected_when_password_unset(app, configured):
+    if configured is None:
+        del app.secrets["ADMIN_PASSWORD"]
+    else:
+        app.secrets["ADMIN_PASSWORD"] = configured
+    _login(app, "")
+    assert app.session_state.is_admin is False
+    assert "パスワードが違います" in _texts(app.error)
+
+
+def test_admin_logout(app):
+    app.run()
+    app.session_state.is_admin = True
+    app.run()
+    by_label(app.button, "ログアウト").click()
+    app.run()
+    assert app.session_state.is_admin is False

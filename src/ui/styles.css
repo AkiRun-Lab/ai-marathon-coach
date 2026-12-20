@@ -55,6 +55,8 @@
 [class*="st-key-amc-hms-"] [data-testid=stNumberInputContainer],.st-key-weekly_distance [data-testid=stNumberInputContainer]{height:60px}
 .st-key-amc-step-3 [data-testid=stHorizontalBlock]:has(.st-key-amc-field-dist) .st-key-amc-field-dist{min-height:186px}
 [class*="st-key-amc-step-"] [data-testid=InputInstructions]{display:none}
+.amc-quota{font-size:15px;color:#C9D2DE}
+.amc-quota b{font-family:'Barlow Semi Condensed',sans-serif;font-size:26px;color:#B69CFF}
 .st-key-amc_submit button{min-height:64px;border-radius:16px;background:#B69CFF;border:0}
 .st-key-amc_submit button p{font-size:18px;font-weight:700;color:#0B0F17}
 .st-key-amc_submit button:hover{background:#CDBBFF}
